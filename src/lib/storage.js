@@ -1,0 +1,60 @@
+const KEY = 'crossy-stroad-v1'
+
+export const DEFAULT_STATE = {
+  settings: { audio: true },
+  endless: { highScore: 0, bestDistance: 0 },
+  stats: {
+    gamesPlayed: 0,
+    totalDistance: 0,
+    recentScores: [],
+    sidewalkGaps: 0,
+    trafficSections: 0,
+    maxLanesCrossed: 0,
+    destinationsReached: 0,
+    transitCompleted: 0,
+    parkingCompleted: 0,
+    utopiaCompleted: 0,
+    somewhereWins: 0,
+  },
+  getSomewhere: { completed: {} },
+  challenges: { completions: {}, best: {} },
+  achievements: {},
+}
+
+function clone(value) {
+  return JSON.parse(JSON.stringify(value))
+}
+
+function merge(base, extra) {
+  if (!extra || typeof extra !== 'object') return clone(base)
+  const out = clone(base)
+  for (const [key, value] of Object.entries(extra)) {
+    if (value && typeof value === 'object' && !Array.isArray(value) && typeof out[key] === 'object') {
+      out[key] = merge(out[key] ?? {}, value)
+    } else if (value !== undefined) {
+      out[key] = value
+    }
+  }
+  return out
+}
+
+export function loadState() {
+  try {
+    const raw = localStorage.getItem(KEY)
+    if (!raw) return clone(DEFAULT_STATE)
+    return merge(DEFAULT_STATE, JSON.parse(raw))
+  } catch {
+    return clone(DEFAULT_STATE)
+  }
+}
+
+export function saveState(state) {
+  localStorage.setItem(KEY, JSON.stringify(state))
+}
+
+export function todayKey(date = new Date()) {
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, '0')
+  const d = String(date.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
