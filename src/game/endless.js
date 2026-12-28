@@ -1,508 +1,360 @@
 import { sfx } from '../lib/audio.js'
-import {
-  drawCrosswalk,
-  drawDirt,
-  drawGrass,
-  drawHouse,
-  drawParkedCar,
-  drawParking,
-  drawPlayer,
-  drawRoad,
-  drawShop,
-  drawSidewalk,
-  drawSign,
-  drawTree,
-  drawVehicle,
-  px,
-} from './draw.js'
-import { PALETTE as P } from './palette.js'
+import { createHopper } from './hopper.js'
+import { createRowMesh, groundHeight, hash } from './models.js'
+import { createStage, runLoop } from './stage.js'
+import { createLane, laneDirection, laneHits, laneLines, pick, rand, updateLane } from './traffic.js'
 
 const COLS = 11
-const HOP_MS = 130
-const CAR_COLORS = ['#E85D5D', '#F5CB55', '#4A90D9', '#F4F1E9', '#9333EA', '#78A65A']
+const START = { col: 5, row: 1 }
+// Rows of scenery behind the start, so the world does not end at the camera.
+const BACKDROP = -14
+const DUST = { grass: '#8CC265', dirt: '#A0865F', sidewalk: '#D9D3C5', road: '#8A909C', parking: '#8A909C' }
 
-function rand(min, max) {
-  return min + Math.random() * (max - min)
+const SIDES = {
+  grass: { surface: 'grass', props: ['tree', 'tree', 'house', 'bush'], density: 0.6 },
+  sidewalk: { surface: 'sidewalk' },
+  dirt: { surface: 'dirt', props: ['rock', 'bush'], density: 0.3 },
+  road: { surface: 'road' },
+  parking: { surface: 'parking', props: ['parked'], density: 0.6 },
+  strip: { surface: 'sidewalk', props: ['shop', 'mart'], density: 0.85 },
 }
 
 function irand(min, max) {
   return Math.floor(rand(min, max + 1))
 }
 
-function pick(list) {
-  return list[Math.floor(Math.random() * list.length)]
-}
-
-function blockedSet(count, keepClear = [5]) {
-  const blocked = new Set()
-  let guard = 0
-  while (blocked.size < count && guard < 40) {
+/** Pick obstacle columns, always leaving keepClear open so a route exists. */
+function obstacles(count, props, keepClear = [5]) {
+  const placed = new Map()
+  for (let guard = 0; placed.size < count && guard < 40; guard += 1) {
     const col = irand(0, COLS - 1)
-    if (!keepClear.includes(col)) blocked.add(col)
-    guard += 1
+    if (!keepClear.includes(col)) placed.set(col, pick(props))
   }
-  return blocked
+  return placed
 }
 
-function spawnVehicles(row, lanes, speed, kinds) {
-  const vehicles = []
-  const dir = Math.random() < 0.5 ? 1 : -1
-  const count = Math.max(2, Math.min(5, lanes + irand(0, 1)))
-  for (let i = 0; i < count; i += 1) {
-    const kind = pick(kinds)
-    const w = kind === 'bus' ? 2.6 : kind === 'truck' ? 2.1 : 1.45
-    vehicles.push({
-      x: (i * (COLS + 3)) / count + rand(-0.4, 0.4),
-      y: row + 0.18,
-      w,
-      h: 0.64,
-      speed: speed * rand(0.88, 1.12),
-      dir,
-      kind,
-      color: pick(CAR_COLORS),
-    })
-  }
-  return vehicles
-}
-
-export function createEndlessGame(canvas, hooks = {}) {
-  const ctx = canvas.getContext('2d')
-  const challenge = hooks.challenge === 'lanes'
+export function createEndlessGame(canvas, { challenge = null, timeLimit = null } = {}) {
+  const lanesMode = challenge === 'lanes'
+  const stage = createStage(canvas)
   let rows = []
-  let player = { col: 5, row: 1, x: 5, y: 1 }
-  let hop = null
-  let queued = null
+  const visible = new Map()
   let started = false
   let gameOver = false
   let won = false
   let score = 0
-  let maxRow = 1
-  let cameraRow = 0
-  let shake = 0
-  let last = performance.now()
-  let raf = 0
+  let maxRow = START.row
+  // The row the camera is resting on; it creeps forward if you stand still.
+  let cameraRow = START.row
   let cause = 'default'
-  let stats = { sidewalkGaps: 0, trafficSections: 0, maxLanesCrossed: 0 }
-  let seenGaps = new Set()
-  let crossedHeavy = new Set()
-  let timeLeft = hooks.timeLimit ?? null
-  let width = 0
-  let height = 0
-  let tile = 48
-  let dpr = 1
-
-  function resize() {
-    const rect = canvas.getBoundingClientRect()
-    const nextW = Math.max(320, Math.floor(rect.width))
-    const nextH = Math.max(420, Math.floor(rect.height))
-    if (nextW === width && nextH === height) return
-    dpr = Math.min(window.devicePixelRatio || 1, 2)
-    width = nextW
-    height = nextH
-    canvas.width = Math.floor(width * dpr)
-    canvas.height = Math.floor(height * dpr)
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    ctx.imageSmoothingEnabled = false
-    tile = width / COLS
-  }
+  let stats
+  let seenGaps
+  let timeLeft = timeLimit
 
   function addRow(row) {
-    rows[row.row] = row
+    rows.push({ side: SIDES[row.surface], props: new Map(), lanes: 0, ...row })
   }
 
-  function grassRow(index, env = 'residential') {
-    addRow({
-      row: index,
-      kind: 'grass',
-      env,
-      blocked: blockedSet(irand(1, 3)),
-      decor: irand(0, 2) === 0 ? 'house' : 'tree',
-      sidewalk: false,
-      lanes: 0,
-      vehicles: [],
-      cause: 'residential',
-    })
+  function grassRow() {
+    const props = obstacles(irand(2, 4), ['tree', 'tree', 'bush'])
+    if (Math.random() < 0.6) props.set(0, 'house')
+    if (Math.random() < 0.6) props.set(COLS - 1, 'house')
+    addRow({ surface: 'grass', props })
   }
 
-  function sidewalkRow(index, env = 'residential') {
-    addRow({
-      row: index,
-      kind: 'sidewalk',
-      env,
-      blocked: new Set(),
-      sidewalk: true,
-      lanes: 0,
-      vehicles: [],
-      cause: 'default',
-    })
+  function sidewalkRow() {
+    addRow({ surface: 'sidewalk' })
   }
 
-  function gapRow(index) {
-    addRow({
-      row: index,
-      kind: 'gap',
-      env: 'gap',
-      blocked: blockedSet(irand(0, 2)),
-      sidewalk: false,
-      sidewalkGap: true,
-      lanes: 0,
-      vehicles: [],
-      cause: 'gap',
-    })
+  function gapRow() {
+    const props = obstacles(irand(0, 2), ['rock', 'bush'])
+    if (Math.random() < 0.5) props.set(pick([0, 2, 8, 10]), 'endSign')
+    addRow({ surface: 'dirt', props, sidewalkGap: true })
   }
 
-  function roadRows(index, lanes, env, speed, kinds, causeName) {
-    if (Math.random() < 0.45) sidewalkRow(index, env)
-    else if (env !== 'residential') gapRow(index)
-    else sidewalkRow(index, env)
-    const start = rows.length
+  function road(lanes, { speed, gap, kinds, causeName, crosswalk = false }) {
     for (let i = 0; i < lanes; i += 1) {
-      const rowIndex = start + i
       addRow({
-        row: rowIndex,
-        kind: env === 'intersection' && i === Math.floor(lanes / 2) ? 'crosswalk' : 'road',
-        env,
-        blocked: new Set(),
-        sidewalk: false,
+        surface: 'road',
         lanes,
-        vehicles: spawnVehicles(rowIndex, lanes, speed, kinds),
+        crosswalk,
         cause: causeName,
-        trafficHeavy: lanes >= 4,
+        lines: laneLines(i, lanes),
+        traffic: createLane({
+          cols: COLS,
+          speed: speed * rand(0.85, 1.2),
+          dir: laneDirection(i, lanes),
+          gap,
+          kinds,
+        }),
       })
     }
-    return start + lanes
   }
 
-  function parkingLot(index) {
-    sidewalkRow(index, 'parking')
-    let cursor = rows.length
+  function parkingLot() {
+    sidewalkRow()
     for (let i = 0; i < 4; i += 1) {
-      const blocked = new Set()
-      for (let col = 0; col < COLS; col += 1) {
-        if (col !== 5 && Math.random() < 0.38) blocked.add(col)
+      if (i % 2 === 0) {
+        const props = new Map()
+        for (let col = 0; col < COLS; col += 1) {
+          if (col !== 5 && Math.random() < 0.42) props.set(col, 'parked')
+        }
+        addRow({ surface: 'parking', props })
+      } else {
+        // Aisles stay free of parked cars: moving cars use them.
+        addRow({
+          surface: 'road',
+          side: SIDES.road,
+          lanes: 1,
+          cause: 'parking',
+          traffic: createLane({ cols: COLS, speed: 1.7, dir: pick([1, -1]), gap: [4, 9], kinds: ['car'] }),
+        })
       }
-      addRow({
-        row: cursor,
-        kind: i % 2 === 0 ? 'parking' : 'road',
-        env: 'parking',
-        blocked,
-        sidewalk: false,
-        lanes: 1,
-        vehicles: i % 2 === 1 ? spawnVehicles(cursor, 1, 1.6, ['car']) : [],
-        cause: 'parking',
-      })
-      cursor += 1
     }
-    addRow({
-      row: cursor,
-      kind: 'strip',
-      env: 'strip',
-      blocked: blockedSet(4, [4, 5, 6]),
-      sidewalk: true,
-      lanes: 0,
-      vehicles: [],
-      cause: 'parking',
+    addRow({ surface: 'sidewalk', side: SIDES.strip, props: obstacles(4, ['shop', 'mart'], [4, 5, 6]) })
+  }
+
+  function generateLanesChallenge(index) {
+    const wave = Math.min(10, 2 + Math.floor((index - 3) / 4) * 2)
+    if (Math.random() < 0.45) sidewalkRow()
+    else gapRow()
+    road(wave, {
+      speed: 2.2 + wave * 0.14,
+      gap: [3.2, 6.5],
+      kinds: ['car', 'car', 'truck', 'bus'],
+      causeName: wave >= 8 ? 'lanes' : 'stroad',
     })
+    sidewalkRow()
+  }
+
+  function generateEndless(index) {
+    const roll = Math.random()
+    const difficulty = Math.min(1, index / 120)
+    const curb = () => (Math.random() < 0.5 ? sidewalkRow() : gapRow())
+    if (index > 18 && roll < 0.12) {
+      curb()
+      road(irand(4, 6), {
+        speed: 3.6 + difficulty * 1.4,
+        gap: [4, 8],
+        kinds: ['car', 'car', 'truck', 'bus'],
+        causeName: 'highway',
+      })
+    } else if (roll < 0.28) {
+      parkingLot()
+    } else if (index > 10 && roll < 0.46) {
+      curb()
+      road(irand(4, index > 40 ? 6 : 5), {
+        speed: 2.4 + difficulty * 1.3,
+        gap: [3.4 - difficulty * 0.6, 7],
+        kinds: ['car', 'car', 'truck', 'bus'],
+        causeName: 'stroad',
+      })
+    } else if (index > 6 && roll < 0.6) {
+      curb()
+      road(irand(3, 4), {
+        speed: 2.1 + difficulty,
+        gap: [3.4 - difficulty * 0.6, 7],
+        kinds: ['car', 'car', 'truck'],
+        causeName: 'intersection',
+        crosswalk: true,
+      })
+    } else if (roll < 0.78) {
+      sidewalkRow()
+      road(2, {
+        speed: 1.7 + difficulty,
+        gap: [3.6 - difficulty * 0.6, 7.5],
+        kinds: ['car', 'car', 'truck'],
+        causeName: 'default',
+      })
+    } else if (roll < 0.9) {
+      gapRow()
+      grassRow()
+    } else {
+      grassRow()
+      sidewalkRow()
+    }
   }
 
   function generateUntil(target) {
     while (rows.length <= target) {
       const index = rows.length
-      const progress = index
-      if (challenge) {
-        if (index < 3) {
-          grassRow(index)
-          continue
-        }
-        const wave = Math.min(10, 2 + Math.floor((index - 3) / 4) * 2)
-        roadRows(index, wave, 'stroad', 2.2 + wave * 0.18, ['car', 'truck', 'bus'], wave >= 8 ? 'lanes' : 'stroad')
-        if (rows.length > 3 && rows[rows.length - 1].kind === 'road') sidewalkRow(rows.length, 'stroad')
-        continue
-      }
-
-      if (index < 3) {
-        grassRow(index)
-        continue
-      }
-
-      const roll = Math.random()
-      const difficulty = Math.min(1, progress / 70)
-      if (progress > 18 && roll < 0.12) {
-        roadRows(index, irand(4, 6), 'highway', 3.4 + difficulty * 1.6, ['car', 'truck', 'bus'], 'highway')
-      } else if (roll < 0.28) {
-        parkingLot(index)
-      } else if (roll < 0.46) {
-        roadRows(index, irand(4, progress > 40 ? 6 : 5), 'stroad', 2.3 + difficulty * 1.5, ['car', 'truck', 'bus'], 'stroad')
-      } else if (roll < 0.6) {
-        roadRows(index, irand(3, 4), 'intersection', 2.1 + difficulty, ['car', 'truck'], 'intersection')
-      } else if (roll < 0.78) {
-        roadRows(index, 2, 'street', 1.6 + difficulty, ['car', 'truck'], 'default')
-      } else if (roll < 0.9) {
-        gapRow(index)
-        grassRow(rows.length, 'residential')
-      } else {
-        grassRow(index)
-        sidewalkRow(rows.length)
-      }
+      if (index < 3) grassRow()
+      else if (lanesMode) generateLanesChallenge(index)
+      else generateEndless(index)
     }
   }
 
+  function backdropRow(index) {
+    const props = new Map()
+    for (let col = 0; col < COLS; col += 1) {
+      const roll = hash(index * 13 + col)
+      if (roll < 0.75) props.set(col, roll < 0.25 ? 'house' : 'tree')
+    }
+    return { surface: 'grass', side: SIDES.grass, props, lanes: 0 }
+  }
+
+  function showRow(index) {
+    const row = rows[index] ?? backdropRow(index)
+    const cells = Array.from({ length: COLS }, (_, col) => ({
+      surface: row.surface,
+      prop: row.props.get(col),
+      crosswalk: row.crosswalk && col >= 4 && col <= 6,
+    }))
+    const mesh = createRowMesh({ index, z: 0, cells, side: row.side, lines: row.lines })
+    mesh.position.z = -index
+    if (row.traffic) stage.addTraffic(row.traffic, 0, mesh)
+    stage.scene.add(mesh)
+    visible.set(index, mesh)
+  }
+
+  function hideRow(index) {
+    const mesh = visible.get(index)
+    stage.scene.remove(mesh)
+    mesh.geometry.dispose()
+    visible.delete(index)
+  }
+
+  /** How far below the resting row the bottom edge of the screen sits. */
+  function rowsBehind() {
+    return stage.view.rows * 0.3
+  }
+
+  function syncWorld() {
+    const first = Math.max(BACKDROP, Math.floor(cameraRow - rowsBehind()) - 4)
+    const last = Math.ceil(cameraRow + stage.view.rows * 0.7) + 5
+    generateUntil(last)
+    visible.forEach((_, index) => {
+      if (index < first || index > last) hideRow(index)
+    })
+    for (let i = first; i <= last; i += 1) if (!visible.has(i)) showRow(i)
+  }
+
+  function hud() {
+    return { score, distance: score * 20, started, gameOver, won, cause, timeLeft, stats: { ...stats } }
+  }
+
+  function end(reason, pose) {
+    if (gameOver) return
+    gameOver = true
+    cause = reason
+    hopper.dead = pose
+    stage.shake(pose === 'hit' ? 0.45 : 0.15)
+    if (pose === 'hit') stage.burst(hopper.x, 0.2, -hopper.y, '#F5CB55', { count: 14, speed: 2.6, size: 0.15 })
+    sfx.crash()
+  }
+
+  function onLand() {
+    const landed = rows[hopper.row]
+    stage.burst(hopper.x, groundHeight(landed.surface), -hopper.y, DUST[landed.surface], { count: 4, speed: 1.1, size: 0.09 })
+    if (landed.sidewalkGap && !seenGaps.has(hopper.row)) {
+      seenGaps.add(hopper.row)
+      stats.sidewalkGaps += 1
+    }
+    if (hopper.row <= maxRow) return
+    maxRow = hopper.row
+    score = maxRow - START.row
+    // A road only counts once you have made it all the way across.
+    const crossed = landed.lanes ? 0 : (rows[hopper.row - 1]?.lanes ?? 0)
+    stats.maxLanesCrossed = Math.max(stats.maxLanesCrossed, crossed)
+    if (crossed >= 4) stats.trafficSections += 1
+    if (lanesMode && crossed >= 10) {
+      won = true
+      gameOver = true
+      stage.burst(hopper.x, 0.4, -hopper.y, '#F5CB55', { count: 18, speed: 3, size: 0.14 })
+      sfx.win()
+    }
+  }
+
+  const hopper = createHopper({
+    deltas: { forward: [0, 1], backward: [0, -1], left: [-1, 0], right: [1, 0] },
+    canStand: (col, row) => col >= 0 && col < COLS && row >= 0 && Boolean(rows[row]) && !rows[row].props.has(col),
+    onHop: () => sfx.hop(),
+    onBump: () => sfx.bump(),
+    onLand,
+  })
+
   function reset() {
+    ;[...visible.keys()].forEach(hideRow)
     rows = []
-    player = { col: 5, row: 1, x: 5, y: 1 }
-    hop = null
-    queued = null
     started = false
     gameOver = false
     won = false
     score = 0
-    maxRow = 1
-    cameraRow = 0
-    shake = 0
+    maxRow = START.row
+    cameraRow = START.row
     cause = 'default'
     stats = { sidewalkGaps: 0, trafficSections: 0, maxLanesCrossed: 0 }
     seenGaps = new Set()
-    crossedHeavy = new Set()
-    timeLeft = hooks.timeLimit ?? null
+    timeLeft = timeLimit
     generateUntil(24)
-    hooks.onHud?.(hud())
+    hopper.reset(START.col, START.row)
+    stage.focus.x = (COLS - 1) / 2
+    syncWorld()
   }
 
-  function hud() {
-    return {
-      score,
-      distance: score * 20,
-      started,
-      gameOver,
-      won,
-      cause,
-      timeLeft,
-      stats: { ...stats },
-    }
-  }
-
-  function tileAt(col, row) {
-    return rows[row]
-  }
-
-  function canStand(col, row) {
-    if (col < 0 || col >= COLS || row < 0) return false
-    generateUntil(row + 16)
-    const tileRow = tileAt(col, row)
-    if (!tileRow) return false
-    return !tileRow.blocked.has(col)
-  }
-
-  function finishHop() {
-    player.col = hop.toCol
-    player.row = hop.toRow
-    player.x = player.col
-    player.y = player.row
-    hop = null
-    if (player.row > maxRow) {
-      maxRow = player.row
-      score = Math.max(0, maxRow - 1)
-    }
-    const landed = rows[player.row]
-    if (landed?.sidewalkGap && !seenGaps.has(player.row)) {
-      seenGaps.add(player.row)
-      stats.sidewalkGaps += 1
-    }
-    if (landed?.lanes) stats.maxLanesCrossed = Math.max(stats.maxLanesCrossed, landed.lanes)
-    if (landed && !landed.lanes) {
-      const prev = rows[player.row - 1]
-      if (prev?.trafficHeavy && !crossedHeavy.has(player.row - 1)) {
-        crossedHeavy.add(player.row - 1)
-        stats.trafficSections += 1
-      }
-    }
-    if (challenge && stats.maxLanesCrossed >= 10 && landed && !landed.lanes && player.row > 6) {
-      won = true
-      gameOver = true
-      sfx.win()
-      hooks.onWin?.(hud())
-    }
-    if (queued) {
-      const next = queued
-      queued = null
-      move(next)
-    }
-  }
-
-  function move(direction) {
+  function move(direction, options) {
     if (gameOver) return
     if (!started) {
       started = true
       sfx.start()
     }
-    if (hop) {
-      queued = direction
-      return
-    }
-    const delta = {
-      forward: [0, 1],
-      backward: [0, -1],
-      left: [-1, 0],
-      right: [1, 0],
-    }[direction]
-    if (!delta) return
-    const toCol = player.col + delta[0]
-    const toRow = player.row + delta[1]
-    if (!canStand(toCol, toRow)) {
-      sfx.bump()
-      return
-    }
-    hop = {
-      fromCol: player.col,
-      fromRow: player.row,
-      toCol,
-      toRow,
-      t: 0,
-    }
-    sfx.hop()
+    hopper.move(direction, options)
   }
 
-  function collide() {
-    const px0 = player.x + 0.28
-    const px1 = player.x + 0.72
-    const py0 = player.y + 0.28
-    const py1 = player.y + 0.78
-    const nearby = [Math.floor(player.y), Math.ceil(player.y)]
-    return nearby.some((index) => {
-      const row = rows[index]
-      if (!row?.vehicles?.length) return false
-      return row.vehicles.some((vehicle) => {
-        const vx0 = vehicle.x
-        const vx1 = vehicle.x + vehicle.w
-        const vy0 = vehicle.y
-        const vy1 = vehicle.y + vehicle.h
-        return px0 < vx1 && px1 > vx0 && py0 < vy1 && py1 > vy0
-      })
-    })
-  }
-
-  function die(reason) {
-    if (gameOver) return
-    gameOver = true
-    cause = reason
-    shake = 10
-    sfx.crash()
-    hooks.onGameOver?.(hud())
-  }
-
-  function update(dt) {
-    if (gameOver) {
-      shake = Math.max(0, shake - dt * 18)
-      return
-    }
-    if (started && timeLeft != null) {
+  function updatePlay(dt) {
+    hopper.update(dt)
+    if (gameOver || !started) return
+    if (timeLeft != null) {
       timeLeft = Math.max(0, timeLeft - dt)
-      if (timeLeft <= 0) die('lanes')
-    }
-    generateUntil(maxRow + 18)
-    rows.forEach((row) => {
-      row.vehicles.forEach((vehicle) => {
-        vehicle.x += vehicle.dir * vehicle.speed * dt
-        if (vehicle.dir > 0 && vehicle.x > COLS + 1) vehicle.x = -vehicle.w - 0.4
-        if (vehicle.dir < 0 && vehicle.x < -vehicle.w - 1) vehicle.x = COLS + 0.4
-      })
-    })
-    if (hop) {
-      hop.t += (dt * 1000) / HOP_MS
-      const t = Math.min(1, hop.t)
-      player.x = hop.fromCol + (hop.toCol - hop.fromCol) * t
-      player.y = hop.fromRow + (hop.toRow - hop.fromRow) * t
-      if (t >= 1) finishHop()
-    }
-    const visible = height / tile
-    const targetCam = Math.max(0, maxRow - visible + 4.2)
-    cameraRow += (targetCam - cameraRow) * Math.min(1, dt * 4)
-    if (started && player.row < cameraRow - 0.4) die('behind')
-    if (started && collide()) {
-      const row = rows[Math.round(player.y)]
-      die(row?.cause || 'default')
-    }
-  }
-
-  function screenY(worldRow, camRow) {
-    return height - (worldRow - camRow) * tile - tile
-  }
-
-  function drawRow(row, camRow) {
-    const y = screenY(row.row, camRow)
-    if (y > height + tile || y < -tile) return
-    for (let col = 0; col < COLS; col += 1) {
-      const x = col * tile
-      const seed = row.row * 17 + col
-      if (row.kind === 'grass') drawGrass(ctx, x, y, tile, seed)
-      else if (row.kind === 'sidewalk' || row.kind === 'strip') drawSidewalk(ctx, x, y, tile)
-      else if (row.kind === 'gap') drawDirt(ctx, x, y, tile, seed)
-      else if (row.kind === 'parking') drawParking(ctx, x, y, tile, seed)
-      else if (row.kind === 'crosswalk') drawCrosswalk(ctx, x, y, tile)
-      else drawRoad(ctx, x, y, tile, { dash: true, edge: row.kind === 'road' })
-
-      if (row.blocked.has(col)) {
-        if (row.kind === 'parking') drawParkedCar(ctx, x, y, tile, pickStable(seed))
-        else if (row.kind === 'strip') drawShop(ctx, x, y, tile, 'MART')
-        else if (row.decor === 'house' && col !== 5) drawHouse(ctx, x, y, tile, seed)
-        else drawTree(ctx, x, y, tile)
-      } else if (row.kind === 'grass' && (col === 0 || col === COLS - 1)) {
-        drawHouse(ctx, x, y, tile, seed)
+      if (timeLeft <= 0) {
+        end('lanes', 'fall')
+        return
       }
     }
-    if (row.kind === 'gap' && row.row % 2 === 0) drawSign(ctx, 0, y, tile, 'END')
-    if (row.env === 'highway') {
-      px(ctx, 0, y + tile - 4, width, 3, P.red)
-    }
-    row.vehicles.forEach((vehicle) => {
-      drawVehicle(ctx, { ...vehicle, y: 0.18 }, tile, 0, -y)
+    cameraRow += dt * (lanesMode ? 0.25 : 0.35 + Math.min(0.45, maxRow / 250))
+    if (cameraRow < maxRow) cameraRow += (maxRow - cameraRow) * Math.min(1, dt * 4.5)
+    const row = rows[Math.round(hopper.y)]
+    if (row?.traffic && laneHits(row.traffic, hopper.x)) end(row.cause, 'hit')
+    else if (hopper.row < cameraRow - rowsBehind() + 0.6) end('behind', 'fall')
+  }
+
+  function groundUnderPlayer() {
+    const near = Math.floor(hopper.y)
+    const t = hopper.y - near
+    const a = groundHeight(rows[near]?.surface)
+    const b = groundHeight(rows[near + 1]?.surface)
+    return a + (b - a) * t
+  }
+
+  function step(dt) {
+    visible.forEach((_, index) => {
+      const traffic = rows[index]?.traffic
+      if (!traffic) return
+      updateLane(traffic, dt)
+      stage.syncTraffic(traffic)
     })
+    if (!gameOver) updatePlay(dt)
+    syncWorld()
+    stage.focus.z = -(cameraRow + stage.view.rows * 0.2)
+    const centre = (COLS - 1) / 2
+    const targetX = centre + (hopper.x - centre) * 0.6
+    stage.focus.x += (targetX - stage.focus.x) * Math.min(1, dt * 5)
+    stage.posePlayer(hopper, -hopper.y, -hopper.nudge.y, groundUnderPlayer(), dt)
+    stage.render(dt)
   }
 
-  function pickStable(seed) {
-    return CAR_COLORS[Math.abs(seed) % CAR_COLORS.length]
-  }
-
-  function draw() {
-    ctx.clearRect(0, 0, width, height)
-    px(ctx, 0, 0, width, height, P.bg)
-    ctx.save()
-    if (shake) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake)
-    const first = Math.max(0, Math.floor(cameraRow) - 1)
-    const lastRow = Math.min(rows.length - 1, Math.ceil(cameraRow + height / tile) + 1)
-    for (let i = first; i <= lastRow; i += 1) {
-      if (rows[i]) drawRow(rows[i], cameraRow)
-    }
-    const hopLift = hop ? Math.sin(Math.min(1, hop.t) * Math.PI) * tile * 0.22 : 0
-    const playerScreen = {
-      x: player.x,
-      y: 0,
-    }
-    drawPlayer(ctx, playerScreen, tile, 0, -screenY(player.y, cameraRow), hopLift)
-    ctx.restore()
-  }
-
-  function frame(now) {
-    const dt = Math.min(0.033, (now - last) / 1000)
-    last = now
-    update(dt)
-    draw()
-    raf = requestAnimationFrame(frame)
-  }
-
-  resize()
   reset()
-  const observer = new ResizeObserver(resize)
-  observer.observe(canvas)
-  raf = requestAnimationFrame(frame)
+  const stop = runLoop(step)
 
   return {
     move,
+    // Tap or Space hops forward, like the game this one is named after.
+    action: () => move('forward'),
     reset,
     getHud: hud,
     destroy() {
-      cancelAnimationFrame(raf)
-      observer.disconnect()
+      stop()
+      ;[...visible.keys()].forEach(hideRow)
+      stage.destroy()
     },
   }
 }

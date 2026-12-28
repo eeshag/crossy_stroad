@@ -1,0 +1,76 @@
+import { BufferGeometry, Color, Float32BufferAttribute, MeshLambertMaterial } from 'three'
+
+// A "part" is a list of boxes: [x, y, z, width, height, depth, color].
+// x and z are the box centre, y is its underside. One unit is one tile.
+
+export const voxelMaterial = new MeshLambertMaterial({ vertexColors: true })
+
+// Undersides are never visible from the game camera, so they are left out.
+const FACES = [
+  { n: [0, 1, 0], v: [[-1, 1, 1], [1, 1, 1], [1, 1, -1], [-1, 1, -1]] },
+  { n: [0, 0, 1], v: [[-1, 0, 1], [1, 0, 1], [1, 1, 1], [-1, 1, 1]] },
+  { n: [0, 0, -1], v: [[1, 0, -1], [-1, 0, -1], [-1, 1, -1], [1, 1, -1]] },
+  { n: [1, 0, 0], v: [[1, 0, 1], [1, 0, -1], [1, 1, -1], [1, 1, 1]] },
+  { n: [-1, 0, 0], v: [[-1, 0, -1], [-1, 0, 1], [-1, 1, 1], [-1, 1, -1]] },
+]
+const TRIANGLES = [0, 1, 2, 0, 2, 3]
+const colors = new Map()
+
+function linearColor(hex) {
+  if (!colors.has(hex)) colors.set(hex, new Color(hex))
+  return colors.get(hex)
+}
+
+/** Merge a part into a single geometry, so each model costs one draw call. */
+export function buildGeometry(part) {
+  const position = []
+  const normal = []
+  const color = []
+  part.forEach(([x, y, z, w, h, d, hex]) => {
+    const c = linearColor(hex)
+    FACES.forEach((face) => {
+      TRIANGLES.forEach((index) => {
+        const v = face.v[index]
+        position.push(x + (v[0] * w) / 2, y + v[1] * h, z + (v[2] * d) / 2)
+        normal.push(...face.n)
+        color.push(c.r, c.g, c.b)
+      })
+    })
+  })
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new Float32BufferAttribute(position, 3))
+  geometry.setAttribute('normal', new Float32BufferAttribute(normal, 3))
+  geometry.setAttribute('color', new Float32BufferAttribute(color, 3))
+  return geometry
+}
+
+export function place(target, part, x, y, z) {
+  part.forEach((box) => target.push([box[0] + x, box[1] + y, box[2] + z, box[3], box[4], box[5], box[6]]))
+}
+
+const GLYPHS = {
+  A: ['010', '101', '111', '101', '101'],
+  B: ['110', '101', '110', '101', '110'],
+  D: ['110', '101', '101', '101', '110'],
+  E: ['111', '100', '110', '100', '111'],
+  M: ['101', '111', '111', '101', '101'],
+  N: ['110', '101', '101', '101', '101'],
+  R: ['110', '101', '110', '101', '101'],
+  S: ['111', '100', '111', '001', '111'],
+  T: ['111', '010', '010', '010', '010'],
+  U: ['101', '101', '101', '101', '111'],
+}
+
+/** Blocky lettering that faces the camera, centred on x with its top at y. */
+export function lettering(text, x, y, z, size, color) {
+  const part = []
+  const left = x - ((text.length * 4 - 1) * size) / 2
+  text.split('').forEach((letter, i) => {
+    GLYPHS[letter]?.forEach((line, r) => {
+      line.split('').forEach((bit, c) => {
+        if (bit === '1') part.push([left + (i * 4 + c + 0.5) * size, y - (r + 1) * size, z, size, size, 0.02, color])
+      })
+    })
+  })
+  return part
+}

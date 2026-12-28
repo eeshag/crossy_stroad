@@ -1,10 +1,12 @@
+import { lazy, Suspense } from 'react'
 import { Link } from 'react-router-dom'
 import { Flag, MapPinned, Timer, Trophy } from 'lucide-react'
-import HeroScene from '../components/HeroScene.jsx'
 import { getDailyChallenge } from '../data/challenges.js'
 import { useGame } from '../context/GameContext.jsx'
 import { sfx } from '../lib/audio.js'
 import { todayKey } from '../lib/storage.js'
+
+const HeroScene = lazy(() => import('../components/HeroScene.jsx'))
 
 export default function Home() {
   const { state } = useGame()
@@ -31,7 +33,9 @@ export default function Home() {
           </div>
         </div>
         <div className="hero-art">
-          <HeroScene />
+          <Suspense fallback={<div className="hero-canvas" />}>
+            <HeroScene />
+          </Suspense>
         </div>
       </section>
 

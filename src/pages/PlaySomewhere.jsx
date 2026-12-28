@@ -91,7 +91,7 @@ export default function PlaySomewhere({ scenarioOverride = null, challenge = nul
   return (
     <div className="play-page">
       <GameStage
-        deps={[scenario.id, challenge?.id]}
+        id={`${scenario.id}/${challenge?.id ?? ''}`}
         createGame={(canvas) => createSomewhereGame(canvas, { scenario })}
       >
         {({ hud, action, reset }) => (

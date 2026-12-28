@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { ACHIEVEMENTS, achievementProgress } from '../data/achievements.js'
+import { getDailyChallenge } from '../data/challenges.js'
 import { sfx, setAudioEnabled } from '../lib/audio.js'
 import { loadState, saveState, todayKey } from '../lib/storage.js'
 
@@ -41,7 +42,8 @@ export function GameProvider({ children }) {
     sfx.achievement()
     setToasts((current) => [
       ...current,
-      ...unlocked.map((achievement) => ({ id: `${achievement.id}-${Date.now()}`, ...achievement })),
+      // Strict Mode runs updaters twice in development, so skip repeats.
+      ...unlocked.filter((achievement) => !current.some((toast) => toast.id === achievement.id)),
     ])
   }, [])
 
@@ -97,7 +99,7 @@ export function GameProvider({ children }) {
         const prev = draft.getSomewhere.completed[scenario.id]
         draft.getSomewhere.completed[scenario.id] = {
           completed: true,
-          bestTime: prev?.bestTime ? Math.min(prev.bestTime, result.timeLeft) : result.timeLeft,
+          bestSeconds: Math.min(prev?.bestSeconds ?? Infinity, scenario.timeLimit - result.timeLeft),
           bestScore: Math.max(prev?.bestScore ?? 0, result.score ?? 0),
         }
       }
@@ -126,10 +128,12 @@ export function GameProvider({ children }) {
         draft.stats.maxLanesCrossed = Math.max(draft.stats.maxLanesCrossed, result.stats.maxLanesCrossed ?? 0)
       }
       if (result.won) {
-        draft.challenges.completions[date] = {
-          id: challenge.id,
-          score: result.score ?? 0,
-          completed: true,
+        if (challenge.id === getDailyChallenge().id) {
+          draft.challenges.completions[date] = {
+            id: challenge.id,
+            score: Math.max(draft.challenges.completions[date]?.score ?? 0, result.score ?? 0),
+            completed: true,
+          }
         }
         draft.challenges.best[challenge.id] = Math.max(draft.challenges.best[challenge.id] ?? 0, result.score ?? 0)
         if (challenge.scenarioId === 'parking-purgatory') draft.stats.parkingCompleted = 1

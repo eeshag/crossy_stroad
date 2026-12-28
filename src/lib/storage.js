@@ -49,7 +49,11 @@ export function loadState() {
 }
 
 export function saveState(state) {
-  localStorage.setItem(KEY, JSON.stringify(state))
+  try {
+    localStorage.setItem(KEY, JSON.stringify(state))
+  } catch {
+    // Private browsing or full storage: keep playing without saving.
+  }
 }
 
 export function todayKey(date = new Date()) {

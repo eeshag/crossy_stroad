@@ -1,54 +1,75 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { bindGameInput } from '../game/input.js'
+import GameCanvas from './GameCanvas.jsx'
 
-export default function GameStage({ createGame, deps = [], children }) {
-  const canvasRef = useRef(null)
+const HUD_INTERVAL = 80
+// Ignore the restart key briefly, so mashing hop does not skip the ending.
+const RESTART_DELAY = 700
+
+export default function GameStage({ createGame, id, children }) {
   const gameRef = useRef(null)
   const [hud, setHud] = useState(null)
-
-  useEffect(() => {
-    const canvas = canvasRef.current
-    if (!canvas) return undefined
-    const game = createGame(canvas)
-    gameRef.current = game
-    setHud(game.getHud())
-    const poll = setInterval(() => setHud(game.getHud()), 80)
-    const unbind = bindGameInput(canvas, {
-      onMove: (direction) => game.move(direction),
-      onAction: () => game.action?.(),
-    })
-    return () => {
-      clearInterval(poll)
-      unbind()
-      game.destroy()
-      gameRef.current = null
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps)
-
-  const move = useCallback((direction) => {
-    gameRef.current?.move(direction)
-  }, [])
-
-  const action = useCallback(() => {
-    gameRef.current?.action?.()
-  }, [])
 
   const reset = useCallback(() => {
     gameRef.current?.reset()
     setHud(gameRef.current?.getHud() ?? null)
   }, [])
 
+  const create = (canvas) => {
+    const game = createGame(canvas)
+    gameRef.current = game
+    let endedAt = 0
+    const poll = setInterval(() => {
+      const next = game.getHud()
+      if (!next.gameOver) endedAt = 0
+      else if (!endedAt) endedAt = performance.now()
+      setHud(next)
+    }, HUD_INTERVAL)
+    const unbind = bindGameInput(canvas, {
+      onMove: game.move,
+      onAction: game.action,
+      onConfirm: () => {
+        if (!endedAt || performance.now() - endedAt < RESTART_DELAY) return false
+        endedAt = 0
+        reset()
+        return true
+      },
+    })
+    return {
+      destroy() {
+        clearInterval(poll)
+        unbind()
+        game.destroy()
+        gameRef.current = null
+      },
+    }
+  }
+
+  const move = useCallback((direction) => gameRef.current?.move(direction), [])
+  const action = useCallback(() => gameRef.current?.action?.(), [])
+
+  // Hop on press rather than release, so the pad feels immediate.
+  const pad = (direction, label, icon) => (
+    <button
+      type="button"
+      aria-label={label}
+      onPointerDown={() => move(direction)}
+      onClick={(event) => event.detail === 0 && move(direction)}
+    >
+      {icon}
+    </button>
+  )
+
   return (
     <div className="game-stage">
-      <canvas ref={canvasRef} className="game-canvas" />
+      <GameCanvas create={create} id={id} className="game-canvas" label="Game view" />
       {typeof children === 'function' ? children({ hud, move, action, reset }) : children}
       <div className="touch-pad">
-        <button type="button" onClick={() => move('forward')} aria-label="Forward">▲</button>
+        {pad('forward', 'Forward', '▲')}
         <div>
-          <button type="button" onClick={() => move('left')} aria-label="Left">◀</button>
-          <button type="button" onClick={() => move('backward')} aria-label="Back">▼</button>
-          <button type="button" onClick={() => move('right')} aria-label="Right">▶</button>
+          {pad('left', 'Left', '◀')}
+          {pad('backward', 'Back', '▼')}
+          {pad('right', 'Right', '▶')}
         </div>
       </div>
     </div>
