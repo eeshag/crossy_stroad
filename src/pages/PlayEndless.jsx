@@ -44,7 +44,7 @@ function EndlessOverlay({ hud, reset, lanes, highScore, onFinish }) {
 
       {!hud?.started && !hud?.gameOver && (
         <div className="game-banner">
-          <p>{lanes ? 'Cross the widening stroad before time runs out.' : 'Press W, ↑, or swipe to start hopping.'}</p>
+          <p>{lanes ? 'Cross the widening stroad before time runs out.' : 'Press W, ↑, or tap to start hopping. Do not stand still for long.'}</p>
         </div>
       )}
 
@@ -89,7 +89,7 @@ export default function PlayEndless({ challenge = null }) {
   return (
     <div className="play-page">
       <GameStage
-        deps={[challenge]}
+        id={challenge ?? 'endless'}
         createGame={(canvas) =>
           createEndlessGame(canvas, {
             challenge: lanes ? 'lanes' : null,
