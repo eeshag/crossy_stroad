@@ -7,6 +7,7 @@ import {
   OrthographicCamera,
   PCFShadowMap,
   Scene,
+  Vector3,
   WebGLRenderer,
 } from 'three'
 import { createPlayerMesh, createVehicleMesh } from './models.js'
@@ -65,6 +66,7 @@ export function createStage(canvas, { minHeight = 12, minWidth = 9.5, maxWidth =
   const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
   const focus = { x: 0, z: 0 }
   const view = { rows: 14 }
+  const sized = { width: 0, height: 0 }
   const particles = []
   let nextParticle = 0
   let shake = 0
@@ -79,6 +81,7 @@ export function createStage(canvas, { minHeight = 12, minWidth = 9.5, maxWidth =
   function resize() {
     const width = Math.max(1, canvas.clientWidth)
     const height = Math.max(1, canvas.clientHeight)
+    Object.assign(sized, { width, height })
     const aspect = width / height
     let viewHeight = Math.max(minHeight, minWidth / aspect)
     if (viewHeight * aspect > maxWidth) viewHeight = maxWidth / aspect
@@ -91,6 +94,11 @@ export function createStage(canvas, { minHeight = 12, minWidth = 9.5, maxWidth =
     camera.updateProjectionMatrix()
     // Ground rows that fit on screen, allowing for the camera tilt.
     view.rows = viewHeight / Math.sin(PITCH)
+  }
+
+  function aim(jx = 0, jz = 0) {
+    camera.position.set(focus.x + CAMERA_OFFSET.x + jx, CAMERA_OFFSET.y, focus.z + CAMERA_OFFSET.z + jz)
+    camera.lookAt(focus.x + jx, 0, focus.z + jz)
   }
 
   const observer = new ResizeObserver(resize)
@@ -145,6 +153,16 @@ export function createStage(canvas, { minHeight = 12, minWidth = 9.5, maxWidth =
       }
     },
 
+    /** Where a world position lands on the canvas, in CSS pixels. */
+    project(x, y, z) {
+      // The observer may not have caught up with a new size yet.
+      if (canvas.clientWidth !== sized.width || canvas.clientHeight !== sized.height) resize()
+      aim()
+      camera.updateMatrixWorld()
+      const point = new Vector3(x, y, z).project(camera)
+      return [((point.x + 1) / 2) * canvas.clientWidth, ((1 - point.y) / 2) * canvas.clientHeight]
+    },
+
     /** Pose the player from a hopper. z is the world position of its row. */
     posePlayer(hopper, z, nudgeZ, ground, dt) {
       player.position.set(hopper.x + hopper.nudge.x, ground + hopper.lift, z + nudgeZ)
@@ -181,8 +199,7 @@ export function createStage(canvas, { minHeight = 12, minWidth = 9.5, maxWidth =
       shake = Math.max(0, shake - dt * 1.4)
       const jx = (Math.random() - 0.5) * shake
       const jz = (Math.random() - 0.5) * shake
-      camera.position.set(focus.x + CAMERA_OFFSET.x + jx, CAMERA_OFFSET.y, focus.z + CAMERA_OFFSET.z + jz)
-      camera.lookAt(focus.x + jx, 0, focus.z + jz)
+      aim(jx, jz)
       // Move the sun in whole tiles so shadow edges do not crawl as we scroll.
       const sx = Math.round(focus.x)
       const sz = Math.round(focus.z)
