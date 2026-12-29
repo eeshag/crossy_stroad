@@ -87,49 +87,40 @@ button,
 
 .nav-links {
   display: flex;
-  gap: 14px;
-  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
 }
 
-.nav-links a {
-  font-size: 0.92rem;
-  font-weight: 800;
-  color: var(--muted);
-}
-
-.nav-links a.active,
-.nav-links a:hover {
-  color: var(--yellow);
-}
-
-.nav-actions {
-  display: flex;
-  gap: 8px;
-}
-
-.icon-btn {
+.nav-links a,
+.sound-btn {
   display: grid;
   place-items: center;
-  width: 38px;
   height: 38px;
-  border: 3px solid #0b0f18;
-  background: #1d2638;
+  padding: 0 12px;
+  border: 0;
+  background: none;
   color: var(--off);
+  font-size: 1.05rem;
+  font-weight: 800;
   cursor: pointer;
 }
 
-.icon-btn:hover,
+.nav-links a:hover,
+.sound-btn:hover {
+  color: var(--yellow);
+}
+
+.nav-links a.active {
+  color: var(--yellow);
+  box-shadow: inset 0 -4px 0 var(--yellow);
+}
+
 .btn:hover {
   transform: translate(-1px, -1px);
 }
 
-.icon-btn:active,
 .btn:active {
   transform: translate(2px, 2px);
-}
-
-.show-mobile {
-  display: none;
 }
 
 .page,
@@ -192,8 +183,7 @@ h2 {
 .lede,
 .panel p,
 .mode-card p,
-.scenario-card p,
-.concept-card p {
+.scenario-card p {
   color: #ddd6c8;
   line-height: 1.55;
   font-size: 1.05rem;
@@ -248,8 +238,7 @@ h2 {
 .panel,
 .mode-card,
 .scenario-card,
-.achieve-card,
-.concept-card {
+.achieve-card {
   background: var(--navy);
   border: 3px solid #0b0f18;
   box-shadow: 6px 6px 0 #0b0f18;
@@ -348,56 +337,6 @@ h2 {
 
 .achieve-card.unlocked .meter span {
   background: var(--yellow);
-}
-
-.concept-list {
-  display: grid;
-  gap: 16px;
-}
-
-.concept-card {
-  display: grid;
-  grid-template-columns: 160px 1fr;
-  gap: 18px;
-}
-
-.concept-card h3 {
-  margin: 14px 0 6px;
-  font-size: 0.68rem;
-  color: var(--yellow);
-}
-
-.concept-art {
-  min-height: 140px;
-  border: 3px solid #0b0f18;
-  background:
-    linear-gradient(#78a65a 0 28%, #c9c2b2 28% 38%, #555b66 38% 72%, #c9c2b2 72% 82%, #78a65a 82%);
-}
-
-.art-stroad,
-.art-lanes {
-  background:
-    repeating-linear-gradient(#555b66 0 18px, #4a5160 18px 20px);
-}
-
-.art-parking {
-  background:
-    repeating-linear-gradient(90deg, #6a7180 0 22px, #f4f1e9 22px 24px);
-}
-
-.art-bus,
-.art-walk,
-.art-sidewalk {
-  background:
-    linear-gradient(#78a65a 0 40%, #c9c2b2 40% 70%, #555b66 70%);
-}
-
-.art-mixed,
-.art-connect,
-.art-sprawl,
-.art-car {
-  background:
-    linear-gradient(90deg, #78a65a 0 30%, #d7c09a 30% 55%, #555b66 55% 80%, #78a65a 80%);
 }
 
 .score-table {
@@ -703,33 +642,8 @@ h2 {
   .mode-grid,
   .achieve-grid,
   .scenario-list,
-  .concept-card,
   .stat-strip {
     grid-template-columns: 1fr;
-  }
-
-  .nav-links {
-    display: none;
-    position: absolute;
-    top: 100%;
-    left: 0;
-    right: 0;
-    background: var(--navy);
-    border-bottom: 3px solid #0b0f18;
-    padding: 12px 18px 16px;
-    flex-direction: column;
-  }
-
-  .nav-links.open {
-    display: flex;
-  }
-
-  .show-mobile {
-    display: grid;
-  }
-
-  .hide-mobile {
-    display: none;
   }
 
   .touch-pad {
@@ -742,6 +656,14 @@ h2 {
 }
 
 @media (max-width: 600px) {
+  .brand-name {
+    display: none;
+  }
+
+  .nav-links {
+    gap: 0;
+  }
+
   .game-hud strong {
     font-size: 0.6rem;
   }
@@ -1154,5 +1076,252 @@ h2 {
     padding: 18px 0 0;
     border-left: 0;
     border-top: 1px solid #1a1a1a;
+  }
+}
+
+/* Concepts page: a planning meeting with a model of the street. */
+.hearing {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 460px);
+}
+
+.hearing-model {
+  position: sticky;
+  top: 62px;
+  height: calc(100svh - 62px);
+  min-height: 440px;
+  overflow: hidden;
+  background: #648f49;
+}
+
+.hearing-canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.hearing-report {
+  position: absolute;
+  left: 20px;
+  bottom: 20px;
+  max-width: calc(100% - 40px);
+  margin: 0;
+  padding: 10px 16px;
+  background: #14161c;
+  color: #fff;
+  font-size: 1.15rem;
+}
+
+.hearing-report strong {
+  color: #ffd23f;
+}
+
+.hearing-report span {
+  display: block;
+  color: #ff8f7d;
+}
+
+.notice {
+  display: flex;
+  flex-direction: column;
+  background: #fdfdfb;
+  color: #17181c;
+  border: 10px solid #8a6a45;
+}
+
+.notice-head {
+  margin: 0;
+  padding: 14px 24px;
+  background: #b3262e;
+  color: #fff;
+  font-family: "Arial Black", Impact, sans-serif;
+  font-size: 1.2rem;
+  text-transform: uppercase;
+}
+
+.notice-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: 24px;
+}
+
+.notice h1,
+.notice h2 {
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+.notice h1 {
+  margin: 0 0 14px;
+  font-size: 2.2rem;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+}
+
+.notice-body > p {
+  margin: 0 0 12px;
+  font-size: 1.02rem;
+  line-height: 1.5;
+}
+
+.proposal {
+  margin: 10px 0 18px;
+  padding-top: 16px;
+  border-top: 4px solid #17181c;
+}
+
+.proposal h2 {
+  margin: 0 0 14px;
+  font-size: 1.25rem;
+  line-height: 1.25;
+}
+
+.proposal-votes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.proposal-votes button {
+  min-height: 52px;
+  border: 3px solid currentcolor;
+  background: transparent;
+  font-family: "Arial Black", Impact, sans-serif;
+  font-size: 1.05rem;
+  cursor: pointer;
+}
+
+.proposal-votes button:first-child {
+  color: #0b6b45;
+}
+
+.proposal-votes button:last-child {
+  color: #b3262e;
+}
+
+.proposal-votes button:hover {
+  background: #ecebe4;
+}
+
+.proposal-votes button[aria-pressed="true"] {
+  border-color: transparent;
+  color: #fff;
+}
+
+.proposal-votes button[aria-pressed="true"]:first-child {
+  background: #0b6b45;
+}
+
+.proposal-votes button[aria-pressed="true"]:last-child {
+  background: #b3262e;
+}
+
+/* Room for the outcome, so voting does not move the page. */
+.proposal p {
+  min-height: 4.5em;
+  margin: 14px 0 0;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.notice-next {
+  margin-top: auto;
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.agenda {
+  padding: 28px 24px 36px;
+  background: #b9b5ab;
+  color: #17181c;
+}
+
+.agenda h2 {
+  margin: 0 0 12px;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 1.5rem;
+}
+
+.agenda ol {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 0 28px;
+  margin: 0;
+  padding: 0;
+  list-style-position: inside;
+}
+
+.agenda li {
+  border-top: 1px solid #77736a;
+  font-weight: 700;
+}
+
+.agenda a {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+}
+
+.agenda a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.agenda [aria-current] {
+  box-shadow: inset 0 -4px 0 #b3262e;
+}
+
+.agenda em {
+  padding: 1px 6px;
+  border: 2px solid currentcolor;
+  font-size: 0.75rem;
+  font-style: normal;
+  font-weight: 800;
+  text-transform: capitalize;
+  transform: rotate(-4deg);
+}
+
+.agenda .is-approved {
+  color: #07503a;
+}
+
+.agenda .is-denied {
+  color: #8f1620;
+}
+
+@media (max-width: 860px) {
+  .hearing {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hearing-model {
+    z-index: 2;
+    height: 36svh;
+    min-height: 240px;
+  }
+
+  .hearing-report {
+    left: 10px;
+    bottom: 10px;
+    font-size: 0.95rem;
+  }
+}
+
+.stat-link {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+@media (max-width: 360px) {
+  .site-nav,
+  .site-nav.compact {
+    gap: 4px;
+    padding-inline: 10px;
+  }
+
+  .nav-links a,
+  .sound-btn {
+    padding: 0 8px;
   }
 }

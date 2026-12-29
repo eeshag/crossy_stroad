@@ -1,67 +1,50 @@
-import { useState } from 'react'
-import { NavLink } from 'react-router-dom'
-import { Map, Menu, Trophy, Volume2, VolumeX, X } from 'lucide-react'
+import { Link, useLocation } from 'react-router-dom'
+import { Volume2, VolumeX } from 'lucide-react'
 import { sfx } from '../lib/audio.js'
 import { useGame } from '../context/GameContext.jsx'
 
+// Each link stays lit on every page that belongs to it.
 const LINKS = [
-  { to: '/', label: 'Home' },
-  { to: '/play', label: 'Play' },
-  { to: '/modes', label: 'Modes' },
-  { to: '/challenges', label: 'Challenges' },
-  { to: '/achievements', label: 'Achievements' },
-  { to: '/leaderboard', label: 'Scores' },
-  { to: '/concepts', label: 'Concepts' },
+  { to: '/modes', label: 'Play', covers: ['/modes', '/play', '/somewhere', '/challenges'] },
+  { to: '/leaderboard', label: 'Scores', covers: ['/leaderboard', '/achievements'] },
+  { to: '/concepts', label: 'Concepts', covers: ['/concepts'] },
 ]
 
 export default function Nav({ compact = false }) {
   const { state, setAudio } = useGame()
-  const [open, setOpen] = useState(false)
+  const { pathname } = useLocation()
   const audio = state.settings.audio
 
   return (
     <header className={`site-nav ${compact ? 'compact' : ''}`}>
-      <NavLink to="/" className="brand" onClick={() => sfx.click()}>
+      <Link to="/" className="brand" aria-label="Crossy Stroad home" onClick={() => sfx.click()}>
         <span className="brand-mark">CS</span>
-        <span>CROSSY STROAD</span>
-      </NavLink>
-      <nav className={`nav-links ${open ? 'open' : ''}`}>
-        {LINKS.map((link) => (
-          <NavLink
-            key={link.to}
-            to={link.to}
-            end={link.to === '/'}
-            onClick={() => {
-              sfx.click()
-              setOpen(false)
-            }}
+        <span className="brand-name">CROSSY STROAD</span>
+      </Link>
+      <nav className="nav-links" aria-label="Main">
+        {LINKS.map(({ to, label, covers }) => (
+          <Link
+            key={to}
+            to={to}
+            className={covers.some((path) => pathname.startsWith(path)) ? 'active' : undefined}
+            aria-current={pathname === to ? 'page' : undefined}
+            onClick={() => sfx.click()}
           >
-            {link.label}
-          </NavLink>
+            {label}
+          </Link>
         ))}
-      </nav>
-      <div className="nav-actions">
         <button
           type="button"
-          className="icon-btn"
+          className="sound-btn"
           aria-label={audio ? 'Mute audio' : 'Enable audio'}
           onClick={() => {
             setAudio(!audio)
             if (!audio) sfx.click()
           }}
         >
-          {audio ? <Volume2 size={18} /> : <VolumeX size={18} />}
+          {audio ? <Volume2 size={20} /> : <VolumeX size={20} />}
         </button>
-        <NavLink to="/concepts" className="icon-btn hide-mobile" aria-label="Urban planning concepts">
-          <Map size={18} />
-        </NavLink>
-        <NavLink to="/achievements" className="icon-btn hide-mobile" aria-label="Achievements">
-          <Trophy size={18} />
-        </NavLink>
-        <button type="button" className="icon-btn show-mobile" aria-label="Menu" onClick={() => setOpen((v) => !v)}>
-          {open ? <X size={18} /> : <Menu size={18} />}
-        </button>
-      </div>
+      </nav>
     </header>
   )
 }

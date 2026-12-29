@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { ACHIEVEMENTS, isAchievementUnlocked } from '../data/achievements.js'
 import { useGame } from '../context/GameContext.jsx'
 
@@ -28,6 +29,9 @@ export default function Leaderboard() {
           <strong>
             {unlocked}/{ACHIEVEMENTS.length}
           </strong>
+          <Link to="/achievements" className="stat-link">
+            See all achievements
+          </Link>
         </article>
       </section>
 
