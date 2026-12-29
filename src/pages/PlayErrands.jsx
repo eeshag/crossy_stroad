@@ -1,13 +1,14 @@
 import { useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowUp } from 'lucide-react'
+import { DailyGoal, DailyIntro, DailyWon } from '../components/DailyParts.jsx'
 import GameStage from '../components/GameStage.jsx'
 import { pickGameOver } from '../data/gameOver.js'
 import { useGame } from '../context/GameContext.jsx'
 import { createErrandGame } from '../game/errands.js'
 import { sfx } from '../lib/audio.js'
 
-function ErrandOverlay({ hud, reset, best, onFinish }) {
+function ErrandOverlay({ hud, reset, best, daily, onFinish }) {
   const recorded = useRef(false)
 
   useEffect(() => {
@@ -19,6 +20,10 @@ function ErrandOverlay({ hud, reset, best, onFinish }) {
   }, [hud, onFinish])
 
   if (!hud) return null
+  const restart = () => {
+    sfx.click()
+    reset()
+  }
   const ending = hud.gameOver ? pickGameOver(hud.cause) : null
 
   return (
@@ -28,14 +33,20 @@ function ErrandOverlay({ hud, reset, best, onFinish }) {
           <span>Time</span>
           <strong>{Math.ceil(hud.timeLeft)}s</strong>
         </div>
-        <div>
-          <span>Errands</span>
-          <strong>{hud.score}</strong>
-        </div>
-        <div>
-          <span>Best</span>
-          <strong>{best}</strong>
-        </div>
+        {daily ? (
+          <DailyGoal progress={hud.progress} />
+        ) : (
+          <>
+            <div>
+              <span>Errands</span>
+              <strong>{hud.score}</strong>
+            </div>
+            <div>
+              <span>Best</span>
+              <strong>{best}</strong>
+            </div>
+          </>
+        )}
       </div>
 
       {!hud.gameOver && (
@@ -58,18 +69,20 @@ function ErrandOverlay({ hud, reset, best, onFinish }) {
         </div>
       )}
 
-      {!hud.started && !hud.gameOver && (
+      {daily && !hud.started && <DailyIntro daily={daily} />}
+      {!daily && !hud.started && !hud.gameOver && (
         <div className="game-banner is-low">
           <p>Follow the arrow. Cross on white, wait on orange. Turning cars will not wait for you.</p>
         </div>
       )}
 
-      {hud.gameOver && (
+      {daily && hud.won && <DailyWon daily={daily} detail={`${daily.goal} You walked ${hud.distance} feet for it.`} onAgain={restart} />}
+      {hud.gameOver && !(daily && hud.won) && (
         <div className="game-over-card">
           <p className="eyebrow">{ending.title}</p>
           <h2>{ending.message}</h2>
           <p>
-            {hud.score} {hud.score === 1 ? 'errand' : 'errands'} · {hud.distance} ft walked
+            {daily ? `${daily.name}: ${daily.goal}` : `${hud.score} ${hud.score === 1 ? 'errand' : 'errands'} · ${hud.distance} ft walked`}
           </p>
           <div className="headline">
             <span>The Suburban Times</span>
@@ -82,15 +95,12 @@ function ErrandOverlay({ hud, reset, best, onFinish }) {
             <button
               type="button"
               className="btn btn-primary"
-              onClick={() => {
-                sfx.click()
-                reset()
-              }}
+              onClick={restart}
             >
               Retry
             </button>
-            <Link to="/modes" className="btn btn-ghost">
-              Modes
+            <Link to={daily ? '/challenges' : '/modes'} className="btn btn-ghost">
+              {daily ? "Today's challenges" : 'Modes'}
             </Link>
           </div>
         </div>
@@ -99,13 +109,14 @@ function ErrandOverlay({ hud, reset, best, onFinish }) {
   )
 }
 
-export default function PlayErrands() {
-  const { state, recordErrands } = useGame()
+export default function PlayErrands({ daily = null }) {
+  const { state, recordErrands, recordDaily } = useGame()
+  const finish = daily ? (result) => recordDaily(daily, result) : recordErrands
 
   return (
     <div className="play-page">
-      <GameStage id="errands" createGame={createErrandGame}>
-        {({ hud, reset }) => <ErrandOverlay hud={hud} reset={reset} best={state.errands.best} onFinish={recordErrands} />}
+      <GameStage id={daily?.id ?? 'errands'} createGame={(canvas) => createErrandGame(canvas, { rules: daily?.rules, seed: daily?.seed })}>
+        {({ hud, reset }) => <ErrandOverlay hud={hud} reset={reset} best={state.errands.best} daily={daily} onFinish={finish} />}
       </GameStage>
     </div>
   )

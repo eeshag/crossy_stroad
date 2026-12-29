@@ -1,12 +1,13 @@
 import { useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
+import { DailyGoal, DailyIntro, DailyWon } from '../components/DailyParts.jsx'
 import GameStage from '../components/GameStage.jsx'
 import { pickGameOver } from '../data/gameOver.js'
 import { useGame } from '../context/GameContext.jsx'
 import { createEndlessGame } from '../game/endless.js'
 import { sfx } from '../lib/audio.js'
 
-function EndlessOverlay({ hud, reset, lanes, highScore, onFinish }) {
+function EndlessOverlay({ hud, reset, lanes, daily, highScore, onFinish }) {
   const recorded = useRef(false)
 
   useEffect(() => {
@@ -17,27 +18,39 @@ function EndlessOverlay({ hud, reset, lanes, highScore, onFinish }) {
     if (hud && !hud.gameOver) recorded.current = false
   }, [hud, onFinish])
 
-  const ending = hud?.gameOver ? pickGameOver(hud.won ? 'default' : hud.cause) : null
+  const timed = daily?.rules.time
+  const restart = () => {
+    sfx.click()
+    recorded.current = false
+    reset()
+  }
+  const ending = hud?.gameOver ? pickGameOver(hud.cause) : null
 
   return (
     <>
       <div className="game-hud">
-        <div>
-          <span>Score</span>
-          <strong>{hud?.score ?? 0}</strong>
-        </div>
-        <div>
-          <span>Best</span>
-          <strong>{highScore}</strong>
-        </div>
-        <div>
-          <span>Distance</span>
-          <strong>{hud?.distance ?? 0} ft</strong>
-        </div>
-        {lanes && (
+        {daily ? (
+          <DailyGoal progress={hud?.progress} />
+        ) : (
+          <>
+            <div>
+              <span>{lanes ? 'Lanes' : 'Score'}</span>
+              <strong>{hud?.score ?? 0}</strong>
+            </div>
+            <div>
+              <span>Best</span>
+              <strong>{highScore}</strong>
+            </div>
+            <div>
+              <span>Distance</span>
+              <strong>{hud?.distance ?? 0} ft</strong>
+            </div>
+          </>
+        )}
+        {timed && (
           <div>
             <span>Time</span>
-            <strong>{Math.ceil(hud?.timeLeft ?? 75)}s</strong>
+            <strong>{Math.ceil(hud?.timeLeft ?? timed)}s</strong>
           </div>
         )}
       </div>
@@ -50,44 +63,42 @@ function EndlessOverlay({ hud, reset, lanes, highScore, onFinish }) {
         </div>
       )}
 
-      {!hud?.started && !hud?.gameOver && (
+      {daily && !hud?.started && <DailyIntro daily={daily} />}
+      {!daily && !hud?.started && !hud?.gameOver && (
         <div className="game-banner">
-          <p>{lanes ? 'Cross the widening stroad before time runs out.' : 'Press W, ↑, or tap to start hopping. Do not stand still for long.'}</p>
+          <p>{lanes ? 'Every highway has ten lanes. There is one sidewalk before the next one.' : 'Press W, ↑, or tap to start hopping. Do not stand still for long.'}</p>
         </div>
       )}
 
-      {hud?.gameOver && (
+      {daily && hud?.won && <DailyWon daily={daily} detail={`${daily.goal} You did it in ${hud.distance} feet.`} onAgain={restart} />}
+      {hud?.gameOver && !(daily && hud.won) && (
         <div className="game-over-card">
-          <p className="eyebrow">{hud.won ? 'Challenge clear' : ending.title}</p>
-          <h2>{hud.won ? 'You crossed the extra lanes.' : ending.message}</h2>
+          <p className="eyebrow">{ending.title}</p>
+          <h2>{ending.message}</h2>
           <p>
-            Score {hud.score} · {hud.distance} ft
+            {daily && `${daily.name}: ${daily.goal}`}
+            {lanes && `${hud.score} ${hud.score === 1 ? 'lane' : 'lanes'} and ${hud.roads} whole ${hud.roads === 1 ? 'highway' : 'highways'} crossed. They are adding more.`}
+            {!daily && !lanes && `Score ${hud.score} · ${hud.distance} ft`}
           </p>
-          {!hud.won && hud.headline && (
+          {hud.headline && (
             <div className="headline">
               <span>The Suburban Times</span>
               <strong>{hud.headline}</strong>
             </div>
           )}
-          {!hud.won && (
-            <p className="explain">
-              <strong>{ending.concept}.</strong> {ending.explanation}
-            </p>
-          )}
+          <p className="explain">
+            <strong>{ending.concept}.</strong> {ending.explanation}
+          </p>
           <div className="hero-actions">
             <button
               type="button"
               className="btn btn-primary"
-              onClick={() => {
-                sfx.click()
-                recorded.current = false
-                reset()
-              }}
+              onClick={restart}
             >
               Retry
             </button>
-            <Link to="/modes" className="btn btn-ghost">
-              Modes
+            <Link to={daily ? '/challenges' : '/modes'} className="btn btn-ghost">
+              {daily ? "Today's challenges" : 'Modes'}
             </Link>
           </div>
         </div>
@@ -96,18 +107,20 @@ function EndlessOverlay({ hud, reset, lanes, highScore, onFinish }) {
   )
 }
 
-export default function PlayEndless({ challenge = null }) {
-  const { state, recordEndless, recordChallenge } = useGame()
+export default function PlayEndless({ challenge = null, daily = null }) {
+  const { state, recordEndless, recordChallenge, recordDaily } = useGame()
   const lanes = challenge === 'lanes'
 
   return (
     <div className="play-page">
       <GameStage
-        id={challenge ?? 'endless'}
+        id={daily?.id ?? challenge ?? 'endless'}
         createGame={(canvas) =>
           createEndlessGame(canvas, {
             challenge: lanes ? 'lanes' : null,
-            timeLimit: lanes ? 75 : null,
+            timeLimit: daily?.rules.time ?? null,
+            rules: daily?.rules,
+            seed: daily?.seed,
           })
         }
       >
@@ -116,12 +129,16 @@ export default function PlayEndless({ challenge = null }) {
             hud={hud}
             reset={reset}
             lanes={lanes}
-            highScore={state.endless.highScore}
+            daily={daily}
+            highScore={lanes ? (state.challenges.best['just-one-more-lane'] ?? 0) : state.endless.highScore}
             onFinish={(result) => {
-              if (lanes) {
+              if (daily) {
+                recordDaily(daily, result)
+              } else if (lanes) {
                 recordChallenge(
                   { id: 'just-one-more-lane', name: 'Just One More Lane', mode: 'lanes' },
-                  { ...result, won: result.won },
+                  // Getting across one whole highway counts as finishing.
+                  { ...result, won: result.roads > 0 },
                 )
               } else {
                 recordEndless({ ...result, mode: 'Endless Stroad', label: 'Endless run' })

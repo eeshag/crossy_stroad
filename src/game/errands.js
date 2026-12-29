@@ -1,22 +1,32 @@
-import { ERRANDS } from '../data/errands.js'
 import { pickHeadline } from '../data/headlines.js'
 import { sfx } from '../lib/audio.js'
-import { createCity, DOOR, PERIOD, ROAD, wrap } from './grid/city.js'
+import { diceFor } from '../lib/dice.js'
+import { DOOR, PERIOD, ROAD, wrap } from './grid/city.js'
+import { cityFor, nextErrand } from './grid/errandList.js'
 import { createLotTraffic } from './grid/lots.js'
 import { createChunkMesh, createCrosswalkMesh, setCrosswalk } from './grid/models.js'
 import { createGridTraffic } from './grid/traffic.js'
 import { createHopper } from './hopper.js'
 import { createGoalMesh, createSignalMesh, createVehicleMesh, groundHeight, signalFace } from './models.js'
 import { createStage, runLoop, screenAngle } from './stage.js'
-import { flowHits, pick } from './traffic.js'
+import { flowHits } from './traffic.js'
 
 const START = { col: ROAD + 5, row: ROAD }
 const START_TIME = 20
 const STOPPED = 0.25
 const DUST = { grass: '#8CC265', dirt: '#A0865F', sidewalk: '#D9D3C5', road: '#8A909C', parking: '#8A909C' }
 
-/** Errand Run: an endless city grid where every trip is a little farther. */
-export function createErrandGame(canvas) {
+// A preview's camera: tiles per second, and seconds at each end.
+const TOUR_SPEED = 2.2
+const TOUR_REST = 3
+
+/**
+ * Errand Run: an endless city grid where every trip is a little farther.
+ * `rules` are a daily challenge's; see data/daily.js. With a `seed`, every run
+ * has the same city, errands and starting traffic.
+ */
+export function createErrandGame(canvas, { rules = {}, seed = null, preview = false } = {}) {
+  const touring = preview && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   const stage = createStage(canvas, { minHeight: 15, minWidth: 11.5 })
   const chunks = new Map()
   const goalMesh = createGoalMesh()
@@ -27,8 +37,10 @@ export function createErrandGame(canvas) {
   let lotSpeed = 2
   let goal
   let errand
+  let errandDice
   let started
   let gameOver
+  let won
   let cause
   let headline
   let score
@@ -38,27 +50,15 @@ export function createErrandGame(canvas) {
   let clock = 0
 
   function chooseGoal() {
-    const reach = Math.min(3, 1 + Math.floor(score / 3))
     const here = { x: Math.floor(hopper.col / PERIOD), y: Math.floor(hopper.row / PERIOD) }
-    const blocks = []
-    for (let east = -reach; east <= reach; east += 1) {
-      const north = reach - Math.abs(east)
-      blocks.push({ x: here.x + east, y: here.y + north })
-      if (north) blocks.push({ x: here.x + east, y: here.y - north })
-    }
-    const stores = blocks.filter((block) => city.typeAt(block.x, block.y) === 'bigBox')
-    if (stores.length && Math.random() < 0.8) {
-      // At the front door, which is on the far side of the parking lot.
-      const block = pick(stores)
-      goal = { col: block.x * PERIOD + ROAD + 1 + DOOR.ix, row: block.y * PERIOD + ROAD + 1 + DOOR.iy }
-    } else {
-      // Otherwise on the sidewalk ring, which is always reachable.
-      const block = pick(blocks)
-      goal = { col: block.x * PERIOD + ROAD + 1 + Math.floor(Math.random() * 10), row: block.y * PERIOD + ROAD }
-    }
-    errand = pick(ERRANDS.filter((item) => item !== errand))
+    const next = nextErrand({ city, dice: errandDice, here, score, last: errand, rules })
+    const { block } = next
+    errand = next.errand
+    // At the front door, which is on the far side of the parking lot.
+    goal = { col: block.x * PERIOD + ROAD + 1 + DOOR.ix, row: block.y * PERIOD + ROAD + 1 + DOOR.iy }
     goalMesh.position.set(goal.col, 1, -goal.row)
     const tiles = Math.abs(goal.col - hopper.col) + Math.abs(goal.row - hopper.row)
+    if (rules.time) return
     bonus = Math.round(18 + tiles * Math.max(0.45, 0.75 - score * 0.03))
     timeLeft = Math.min(90, timeLeft + bonus)
   }
@@ -147,7 +147,8 @@ export function createErrandGame(canvas) {
       distance: steps * 20,
       started,
       gameOver,
-      won: false,
+      won,
+      progress: rules.errands ? { kind: 'errands', count: rules.errands, done: score } : null,
       cause,
       headline,
       timeLeft,
@@ -201,6 +202,11 @@ export function createErrandGame(canvas) {
       score += 1
       stage.burst(hopper.x, 0.5, -hopper.y, '#F5CB55', { count: 18, speed: 3, size: 0.14 })
       sfx.win()
+      if (score === rules.errands) {
+        won = true
+        gameOver = true
+        return
+      }
       chooseGoal()
       tune()
     },
@@ -210,15 +216,27 @@ export function createErrandGame(canvas) {
     const difficulty = Math.min(1, score / 12)
     traffic.configure({
       speed: 3.1 + difficulty * 1.4,
-      density: 1.2 + difficulty * 0.4,
+      density: (1.2 + difficulty * 0.4) * (rules.traffic ?? 1),
       pickupSize: Math.min(2, Math.floor(score / 3)),
     })
-    lotSpeed = 1.45 + difficulty * 1.2
+    lotSpeed = (1.45 + difficulty * 1.2) * (rules.lots ?? 1)
+  }
+
+  /** A preview looks from you to the store and back, resting at each end. */
+  function subject() {
+    if (!touring) return hopper
+    const [dx, dy] = [goal.col - hopper.x, goal.row - hopper.y]
+    const travel = Math.hypot(dx, dy) / TOUR_SPEED
+    const leg = Math.min(1, Math.max(0, ((clock % (travel + TOUR_REST)) - TOUR_REST) / travel))
+    const back = Math.floor(clock / (travel + TOUR_REST)) % 2
+    const t = back ? 1 - leg : leg
+    return { x: hopper.x + dx * t, y: hopper.y + dy * t }
   }
 
   function aimCamera(ease) {
-    stage.focus.x += (hopper.x - stage.focus.x) * ease
-    stage.focus.z += (-hopper.y - stage.view.rows * 0.06 - stage.focus.z) * ease
+    const { x, y } = subject()
+    stage.focus.x += (x - stage.focus.x) * ease
+    stage.focus.z += (-y - stage.view.rows * 0.06 - stage.focus.z) * ease
   }
 
   function clearWorld() {
@@ -233,8 +251,11 @@ export function createErrandGame(canvas) {
 
   function reset() {
     clearWorld()
-    const seed = Math.floor(Math.random() * 1000)
-    city = createCity(seed)
+    const dice = diceFor(seed)
+    const { number, city: built } = cityFor(seed, rules)
+    city = built
+    errandDice = dice('errands')
+    errand = null
     const meshes = {
       onAdd(car) {
         car.mesh = createVehicleMesh(car)
@@ -242,20 +263,22 @@ export function createErrandGame(canvas) {
       },
       onRemove: (car) => stage.scene.remove(car.mesh),
     }
-    traffic = createGridTraffic({ seed, city, ...meshes, onWalk: () => signalHud()?.state && sfx.walk() })
+    traffic = createGridTraffic({ seed: number, city, dice, ...meshes, onWalk: () => signalHud()?.state && sfx.walk() })
     lots = createLotTraffic({
       city,
+      dice,
       traffic,
       ...meshes,
       onWarn: (x, y) => stage.burst(x, 0.1, -(y + 0.4), '#D5D2CA', { count: 3, speed: 0.8, size: 0.1 }),
     })
     started = false
     gameOver = false
+    won = false
     cause = 'default'
     headline = null
     score = 0
     steps = 0
-    timeLeft = START_TIME
+    timeLeft = rules.time ?? START_TIME
     hopper.reset(START.col, START.row)
     tune()
     chooseGoal()
@@ -285,8 +308,11 @@ export function createErrandGame(canvas) {
 
   function step(dt) {
     clock += dt
-    traffic.update(dt, Math.round(hopper.x), Math.round(hopper.y))
-    lots.update(dt, lotSpeed, new Set(chunks.keys()))
+    // A fixed run starts from the same moment, however long you read the rules.
+    const moving = started || seed == null || preview ? dt : 0
+    const seen = subject()
+    traffic.update(moving, Math.round(seen.x), Math.round(seen.y))
+    lots.update(moving, lotSpeed, new Set(chunks.keys()))
     forEachCar(({ mesh, x, y, heading }) => {
       mesh.position.set(x, groundHeight('road'), -y)
       mesh.rotation.y = heading

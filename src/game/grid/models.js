@@ -3,6 +3,7 @@ import { groundColor, groundHeight, hash, PROPS } from '../models.js'
 import { PALETTE as P } from '../palette.js'
 import { buildGeometry, place, voxelMaterial } from '../voxel.js'
 import { PERIOD, ROAD } from './city.js'
+import { storePart } from './stores.js'
 
 const LAST = PERIOD - 1
 const PAINT = 0.012
@@ -51,9 +52,11 @@ export function createChunkMesh(city, origin) {
       part.push([start - 0.5 + width / 2, -0.6, -y, width, groundHeight(surface) + 0.6, 1, color])
       start = x
     }
-    cells.forEach(({ surface, prop }, x) => {
+    cells.forEach(({ surface, prop, store }, x) => {
       const height = groundHeight(surface)
       if (prop) place(part, PROPS[prop](Math.floor(hash(origin.x + x + (origin.y + y) * 3.7) * 1000)), x, height, -y)
+      // The door is right of the building's centre by half a tile.
+      if (store) place(part, storePart(store), x - 0.5, height, -y)
       if (surface === 'sidewalk' && !prop) part.push([x - 0.5, height, -y, 0.03, 0.006, 1, '#B8B1A2'])
       if (surface === 'parking') part.push([x - 0.5, height, -y, 0.05, PAINT, 0.9, P.offwhite])
     })

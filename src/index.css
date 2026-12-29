@@ -76,13 +76,11 @@ button,
 }
 
 .brand-mark {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  background: var(--yellow);
-  color: var(--navy);
-  border: 3px solid #0b0f18;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  /* Keeps the bar at its usual height. */
+  margin-block: -8px;
 }
 
 .nav-links {
@@ -219,42 +217,21 @@ h2 {
   box-shadow: 4px 4px 0 #0b0f18;
 }
 
-.stat-strip,
 .panel-grid,
-.achieve-grid,
 .scenario-list {
   display: grid;
   gap: 16px;
 }
 
-.stat-strip {
-  grid-template-columns: repeat(3, 1fr);
-  margin: 28px 0;
-}
-
-.stat-strip article,
 .panel,
-.scenario-card,
-.achieve-card {
+.scenario-card {
   background: var(--navy);
   border: 3px solid #0b0f18;
   box-shadow: 6px 6px 0 #0b0f18;
   padding: 18px;
 }
 
-.stat-strip article {
-  display: grid;
-  gap: 6px;
-}
-
-.stat-strip strong {
-  font-family: "Press Start 2P", monospace;
-  font-size: 1rem;
-  color: var(--yellow);
-}
-
-.panel-grid,
-.achieve-grid {
+.panel-grid {
   grid-template-columns: repeat(3, 1fr);
 }
 
@@ -280,7 +257,6 @@ h2 {
   outline: 3px solid var(--yellow);
 }
 
-.daily-panel .btn,
 .scenario-card .btn {
   margin-top: auto;
   align-self: flex-start;
@@ -296,8 +272,7 @@ h2 {
   margin-top: 20px;
 }
 
-.scenario-card ul,
-.plain-list {
+.scenario-card ul {
   margin: 0;
   padding-left: 18px;
   color: #ddd6c8;
@@ -305,39 +280,6 @@ h2 {
 
 .scenario-card.locked {
   opacity: 0.62;
-}
-
-.achieve-card.locked {
-  filter: grayscale(0.4);
-}
-
-.meter {
-  height: 12px;
-  background: #0b0f18;
-  border: 2px solid #0b0f18;
-  margin: 10px 0;
-}
-
-.meter span {
-  display: block;
-  height: 100%;
-  background: var(--grass);
-}
-
-.achieve-card.unlocked .meter span {
-  background: var(--yellow);
-}
-
-.score-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.score-table th,
-.score-table td {
-  text-align: left;
-  padding: 8px 6px;
-  border-bottom: 2px solid #2a3348;
 }
 
 .site-footer {
@@ -628,9 +570,7 @@ h2 {
 
 @media (max-width: 900px) {
   .panel-grid,
-    .achieve-grid,
-  .scenario-list,
-  .stat-strip {
+  .scenario-list {
     grid-template-columns: 1fr;
   }
 
@@ -785,14 +725,14 @@ h2 {
   font-family: Nunito, sans-serif;
 }
 
-.sign-somewhere {
+.sign-bus {
   background: #0b6b45;
   color: #fff;
   border: 0.16em solid #fff;
   box-shadow: 0 0 0 0.12em #0b6b45;
 }
 
-.sign-somewhere strong {
+.sign-bus strong {
   font-size: 1.25em;
   font-weight: 800;
 }
@@ -873,6 +813,11 @@ h2 {
   transform: rotate(-1.1deg);
 }
 
+/* Tilted, a long page would run off the side of the screen. */
+.paper.is-long {
+  transform: none;
+}
+
 .paper h2,
 .paper h3,
 .paper h4 {
@@ -949,7 +894,8 @@ h2 {
   border-left: 1px solid #1a1a1a;
 }
 
-.paper-side h4 {
+.paper-side h4,
+.paper-hall h4 {
   margin-bottom: 6px;
   color: #b3262e;
   font-size: 1rem;
@@ -959,6 +905,94 @@ h2 {
   margin-bottom: 10px;
   font-size: 1.7rem;
   line-height: 1.1;
+}
+
+.paper-side table {
+  margin-bottom: 20px;
+}
+
+/* News from the Concepts page. */
+.paper-hall {
+  display: grid;
+  grid-template-columns: 1fr 270px;
+  align-items: center;
+  gap: 28px;
+  padding: 18px 0;
+  border-top: 2px solid #1a1a1a;
+}
+
+.paper-hall h3,
+.paper-town h3 {
+  margin-bottom: 8px;
+  font-size: 1.9rem;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+.paper-hall p,
+.paper .paper-hall .paper-coupon {
+  margin: 0;
+}
+
+.paper-town {
+  padding: 18px 0 22px;
+  border-top: 2px solid #1a1a1a;
+}
+
+.paper-town ul {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 32px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.paper-town li {
+  padding: 14px 0 18px;
+  border-top: 1px solid #a5a49e;
+}
+
+.paper-town li > a {
+  color: #b3262e;
+  font-weight: 700;
+}
+
+.paper-town h4 {
+  margin: 4px 0 6px;
+  font-size: 1.4rem;
+  line-height: 1.2;
+}
+
+.paper .paper-fact {
+  margin: 0;
+  padding-left: 10px;
+  border-left: 4px solid #1a1a1a;
+}
+
+.paper thead :is(td, th) {
+  border-top: 0;
+  text-align: right;
+}
+
+.paper-end {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.paper button.paper-coupon {
+  width: 100%;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.paper button.paper-coupon:hover {
+  background: #1a1a1a;
+  color: #e9e8e3;
 }
 
 .paper .paper-coupon {
@@ -1052,6 +1086,9 @@ h2 {
   }
 
   .paper-body,
+  .paper-hall,
+  .paper-town ul,
+  .paper-end,
   .paper-foot {
     grid-template-columns: 1fr;
   }
@@ -1218,6 +1255,19 @@ h2 {
   text-underline-offset: 4px;
 }
 
+.notice-paper {
+  margin-top: auto;
+  padding: 14px;
+  background: #17181c;
+  color: #fff;
+  font-weight: 800;
+  text-align: center;
+}
+
+.notice-paper:hover {
+  background: #b3262e;
+}
+
 .agenda {
   padding: 28px 24px 36px;
   background: #b9b5ab;
@@ -1228,6 +1278,17 @@ h2 {
   margin: 0 0 12px;
   font-family: Arial, Helvetica, sans-serif;
   font-size: 1.5rem;
+}
+
+.agenda > p {
+  margin: 0 0 14px;
+  color: inherit;
+  font-weight: 700;
+}
+
+.agenda > p a {
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
 .agenda ol {
@@ -1294,11 +1355,6 @@ h2 {
     bottom: 10px;
     font-size: 0.95rem;
   }
-}
-
-.stat-link {
-  text-decoration: underline;
-  text-underline-offset: 4px;
 }
 
 @media (max-width: 360px) {
@@ -1389,7 +1445,7 @@ h2 {
   border-bottom-left-radius: 34px;
 }
 
-.corner-somewhere {
+.corner-bus {
   border-width: 10px 10px 0 0;
   border-top-right-radius: 34px;
 }
@@ -1432,7 +1488,7 @@ h2 {
   left: auto;
 }
 
-.corner-somewhere .corner-board,
+.corner-bus .corner-board,
 .corner-daily .corner-board {
   top: auto;
   bottom: 20px;
@@ -1529,4 +1585,1229 @@ h2 {
   width: 100%;
   height: 100%;
   pointer-events: none;
+}
+
+/* Scores: a gas station sign and a receipt, beside a road. */
+.station {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100svh - 65px);
+  background: #84b95e;
+}
+
+/* The title is a two lane road. Letters are 1em wide, so the truck's trip and
+   each letter's jump are timed in ems: 12 a second, from 38 before the line. */
+.road-title {
+  overflow: hidden;
+  margin: 0;
+  background: #565c68;
+  border-bottom: 8px solid #d9d3c5;
+  color: #fff;
+  font-family: "Press Start 2P", monospace;
+  font-size: clamp(1.6rem, 3.5vw, 2.6rem);
+  font-weight: 400;
+  line-height: 1;
+}
+
+.road-lane {
+  display: flex;
+  justify-content: center;
+  padding: 1.7em 0 0.75em;
+  white-space: pre;
+}
+
+.road-lane + .road-lane {
+  padding-top: 0.8em;
+  border-top: 6px double #f5cb55;
+}
+
+.road-dodge {
+  position: relative;
+}
+
+.road-title i {
+  position: relative;
+  display: inline-block;
+  font-style: normal;
+}
+
+.road-title b {
+  position: absolute;
+  top: -0.65em;
+  left: 0;
+  width: 3.2em;
+  height: 3.2em;
+  background-position: 33.333% 85.714%;
+  background-size: 400% 800%;
+  transform: translateX(-38em);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .road-title b {
+    animation: truck-pass 10s linear infinite;
+  }
+
+  .road-title i {
+    animation: letter-jump 10s calc(2.725s + var(--i) * 1s / 12) infinite;
+  }
+}
+
+@keyframes truck-pass {
+  61.7%,
+  100% {
+    transform: translateX(36em);
+  }
+}
+
+@keyframes letter-jump {
+  0%,
+  8%,
+  100% {
+    transform: none;
+    animation-timing-function: cubic-bezier(0.1, 0.7, 0.4, 1);
+  }
+
+  3.5% {
+    transform: translateY(-1.3em) rotate(-12deg);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.4);
+  }
+}
+
+.station-lot {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 560px) minmax(0, 420px);
+  justify-content: center;
+  gap: 48px;
+  padding: 36px 24px 0;
+}
+
+.pylon {
+  display: flex;
+  flex-direction: column;
+  color: #fff;
+}
+
+/* The two legs the sign stands on, as tall as they need to be. */
+.pylon::after {
+  content: '';
+  flex: 1;
+  min-height: 70px;
+  background:
+    linear-gradient(#3a3f4c 0 0) 16% 0 / 26px 100% no-repeat,
+    linear-gradient(#3a3f4c 0 0) 84% 0 / 26px 100% no-repeat;
+}
+
+.pylon h2 {
+  margin: 0;
+  padding: 20px;
+  background: #000;
+  color: #ffd23f;
+  font-family: "Press Start 2P", monospace;
+  font-size: 1.7rem;
+  font-weight: 400;
+  line-height: 1.1;
+}
+
+.pylon ul {
+  margin: 0;
+  padding: 0;
+  background: #14161c;
+  list-style: none;
+}
+
+.pylon li + li {
+  border-top: 2px solid #2b2f3a;
+}
+
+.pylon a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 13px 20px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.pylon a:hover,
+.pylon a:focus-visible {
+  background: #2b2f3a;
+  outline: none;
+}
+
+.pylon strong {
+  display: block;
+  font-size: 1.3rem;
+  font-weight: 900;
+}
+
+.pylon b {
+  color: #ffd23f;
+  font-family: "Press Start 2P", monospace;
+  font-size: 1.9rem;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.receipt {
+  align-self: start;
+  margin-bottom: 40px;
+  padding: 20px 0 30px;
+  background: #fffdf6;
+  color: #1d1b17;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  /* Torn off along the bottom. */
+  mask:
+    linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 9px) no-repeat,
+    conic-gradient(from -45deg at 50% 100%, #000 90deg, #0000 0) 0 100% / 18px 9px repeat-x;
+}
+
+.receipt p {
+  margin: 0;
+  color: inherit;
+}
+
+.receipt .receipt-shop {
+  padding: 0 22px 16px;
+  font-family: "Press Start 2P", monospace;
+  font-size: 1.25rem;
+  font-weight: 400;
+  line-height: 1.2;
+  text-align: center;
+}
+
+/* A solid bar starts each section. */
+.receipt h2 {
+  margin: 0;
+  padding: 9px 22px;
+  background: #1d1b17;
+  color: #fffdf6;
+  font-family: Nunito, "Segoe UI", sans-serif;
+  font-size: 1.2rem;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+.receipt-part {
+  margin: 0;
+  padding: 10px 22px 18px;
+}
+
+.receipt-part a {
+  font-weight: 900;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.receipt table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.receipt th {
+  padding: 0 0 5px;
+  color: #6b655a;
+  font-size: 0.85rem;
+  text-align: left;
+}
+
+.receipt td {
+  padding: 6px 0;
+  border-top: 2px dashed #cfc8b8;
+}
+
+.receipt :is(th, td):not(:first-child) {
+  padding-left: 14px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.receipt td:nth-child(2) {
+  color: #6b655a;
+}
+
+.receipt td:last-child,
+.receipt-lines dd {
+  font-size: 1.15rem;
+  font-weight: 900;
+}
+
+.receipt-lines div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+}
+
+.receipt-lines div + div {
+  border-top: 2px dashed #cfc8b8;
+}
+
+.receipt-lines dd {
+  margin: 0;
+}
+
+.receipt .receipt-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin: 0 22px;
+  padding: 12px 0;
+  border-block: 4px solid #1d1b17;
+  font-size: 1.2rem;
+  font-weight: 900;
+}
+
+.receipt-total strong {
+  font-size: 1.8rem;
+  line-height: 1;
+}
+
+.station-street {
+  position: relative;
+  overflow: hidden;
+  padding: 64px 0 14px;
+  margin-top: -64px;
+  pointer-events: none;
+}
+
+.road-strip {
+  height: 88px;
+  background: linear-gradient(#f5cb55 2px, #0000 0 5px, #f5cb55 0 7px, #0000 0) 0 calc(50% + 40px) / 100% 88px no-repeat, #565c68;
+  border-block: 8px solid #d9d3c5;
+  box-sizing: content-box;
+}
+
+@media (max-width: 860px) {
+  .road-title {
+    font-size: min(2rem, 7.2vw);
+  }
+
+  /* Two short lines per lane. The top one is out of the truck's way. */
+  .road-lane {
+    flex-direction: column;
+    align-items: center;
+    gap: 0.8em;
+    padding-top: 0.9em;
+  }
+
+  .road-lane:first-child {
+    gap: 1.6em;
+  }
+
+  /* Leaves out the space at the end of the line. */
+  .road-lane > :first-child {
+    margin-right: -1em;
+  }
+
+  .road-lane > :first-child i {
+    animation: none;
+  }
+
+  .station-lot {
+    grid-template-columns: minmax(0, 560px);
+    gap: 0;
+    padding: 16px 14px 0;
+  }
+
+  .receipt {
+    margin-bottom: 84px;
+  }
+
+  .pylon h2 {
+    padding: 16px;
+    font-size: 1.25rem;
+  }
+
+  .pylon a {
+    padding: 11px 16px;
+  }
+
+  .pylon strong {
+    font-size: 1.15rem;
+  }
+
+  .pylon b {
+    font-size: 1.45rem;
+  }
+}
+
+/* Take the Bus: a story card over the road, on the left or along the bottom. */
+.trip-card {
+  position: absolute;
+  top: 88px;
+  left: 24px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  width: min(440px, calc(100% - 28px));
+  max-height: calc(100% - 112px);
+  background: #14161c;
+  color: #fff;
+  animation: trip-in 160ms ease-out;
+}
+
+@keyframes trip-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.trip-card > :is(h1, h2) {
+  margin: 0;
+  padding: 16px 20px;
+  background: #000;
+  color: #ffd23f;
+  font-family: "Press Start 2P", monospace;
+  font-size: 1.05rem;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.trip-body {
+  color-scheme: dark;
+  display: grid;
+  gap: 10px;
+  padding: 16px 20px 20px;
+  overflow-y: auto;
+}
+
+.trip-body > p {
+  margin: 0 0 6px;
+  color: #fff;
+  font-size: 1.12rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.trip-choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 50px;
+  padding: 9px 14px;
+  border: 0;
+  background: #2b2f3a;
+  color: #fff;
+  font: inherit;
+  font-size: 1.05rem;
+  font-weight: 800;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+}
+
+.trip-choice:hover,
+.trip-choice:focus-visible {
+  background: #ffd23f;
+  color: #14161c;
+  outline: none;
+}
+
+.trip-choice:disabled {
+  background: none;
+  box-shadow: inset 0 0 0 2px #2b2f3a;
+  color: #a4a9b6;
+  cursor: not-allowed;
+}
+
+.trip-choice kbd {
+  flex: none;
+  width: 1.1em;
+  font: inherit;
+  opacity: 0.6;
+}
+
+.trip-choice span {
+  flex: 1;
+}
+
+.trip-choice em {
+  flex: none;
+  max-width: 45%;
+  font-size: 0.92rem;
+  font-style: normal;
+  font-weight: 600;
+  text-align: right;
+}
+
+.trip-choice.is-cord,
+.is-ending .trip-choice,
+.is-hit .trip-choice {
+  justify-content: center;
+  background: #ffd23f;
+  color: #14161c;
+}
+
+.trip-choice.is-cord:hover,
+.is-ending .trip-choice:hover,
+.is-hit .trip-choice:hover {
+  background: #fff;
+}
+
+.trip-stops {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trip-stops li {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-left: 6px solid #4a90d9;
+  font-weight: 700;
+}
+
+.trip-stops .is-past {
+  border-color: #3a3f4c;
+  color: #a4a9b6;
+  text-decoration: line-through;
+}
+
+.trip-stops .is-next {
+  background: #4a90d9;
+  color: #0b0f18;
+  font-weight: 900;
+}
+
+.trip-stops em {
+  font-style: normal;
+}
+
+.trip-times {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin: 0 0 6px;
+  border-block: 2px solid #3a3f4c;
+}
+
+.trip-times div {
+  padding: 10px 0;
+}
+
+.trip-times dt {
+  color: #c3c7d1;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.trip-times dd {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 900;
+}
+
+.trip-times .is-car dd {
+  color: #ffd23f;
+}
+
+.trip-body h2 {
+  margin: 4px 0 0;
+  font-family: Nunito, "Segoe UI", sans-serif;
+  font-size: 1.12rem;
+  font-weight: 900;
+}
+
+.trip-endings {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 16px;
+  margin: 0 0 6px;
+  padding: 0;
+  color: #c3c7d1;
+  font-weight: 600;
+  list-style: none;
+}
+
+.trip-endings .is-now {
+  color: #ffd23f;
+  font-weight: 900;
+}
+
+.trip-more {
+  justify-self: center;
+  padding: 6px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.game-banner.trip-hint {
+  top: 84px;
+}
+
+@media (max-width: 860px) {
+  .trip-card {
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    max-height: 64%;
+  }
+
+  .trip-card > :is(h1, h2) {
+    padding: 12px 16px;
+    font-size: 0.9rem;
+  }
+
+  .trip-body {
+    gap: 7px;
+    padding: 12px 16px 16px;
+  }
+
+  .trip-body > p {
+    font-size: 1rem;
+    line-height: 1.4;
+  }
+
+  .trip-choice {
+    min-height: 46px;
+    font-size: 0.98rem;
+  }
+
+  .trip-choice kbd {
+    display: none;
+  }
+}
+
+/* On a phone, the hint says where to go. */
+@media (max-width: 600px) {
+  .trip-goal {
+    display: none;
+  }
+}
+
+/* A green road sign that hangs from the top bar. */
+.daily-sign {
+  width: max-content;
+  max-width: calc(100% - 28px);
+  margin: 0 auto;
+  padding: 14px 26px 16px;
+  background: #0b6b45;
+  color: #fff;
+  border: 3px solid #fff;
+  border-top: 0;
+  outline: 4px solid #0b6b45;
+  text-align: center;
+}
+
+.daily-sign h1 {
+  margin: 0;
+  font-family: Nunito, "Segoe UI", sans-serif;
+  font-size: clamp(1.7rem, 4vw, 2.5rem);
+  font-weight: 900;
+  line-height: 1.15;
+}
+
+.daily-sign p {
+  margin: 4px 0 0;
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.daily-sign span {
+  white-space: nowrap;
+}
+
+/* Daily challenges: a drive-in, with today's three on the big screen. */
+.drivein {
+  min-height: calc(100svh - 65px);
+  background: #565c68;
+}
+
+/* Sky down to the back edge of the parking lot. */
+.drivein-show {
+  display: grid;
+  grid-template-columns: minmax(270px, 330px) minmax(0, 820px);
+  justify-content: center;
+  align-items: end;
+  gap: 0 34px;
+  padding: 30px 24px 0;
+  background: linear-gradient(#0000 calc(100% - 26px), #648f49 0) #a9d6e5;
+}
+
+/* The board and the screen each stand on two posts. */
+.marquee,
+.big-screen {
+  position: relative;
+  margin-bottom: 44px;
+}
+
+.marquee::after,
+.big-screen::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 12%;
+  right: 12%;
+  height: 44px;
+  border: solid #6b717d;
+  border-width: 0 14px;
+}
+
+.marquee {
+  background: #f4f1e9;
+  color: #14161c;
+  border: 6px solid #14161c;
+}
+
+.marquee h1 {
+  margin: 0;
+  padding: 18px 16px;
+  background: #14161c;
+  color: #ffd23f;
+  font-family: "Press Start 2P", monospace;
+  font-size: 1.35rem;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.marquee ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.marquee li {
+  border-bottom: 3px solid #cfc9ba;
+}
+
+.marquee button {
+  display: block;
+  width: 100%;
+  padding: 13px 16px 14px;
+  background: none;
+  border: 0;
+  color: inherit;
+  font-family: Nunito, "Segoe UI", sans-serif;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+}
+
+.marquee button:hover {
+  background: #e2dccc;
+}
+
+.marquee button:focus-visible {
+  outline: 4px solid #1f5fae;
+  outline-offset: -4px;
+}
+
+.marquee button[aria-pressed="true"] {
+  background: #ffd23f;
+}
+
+.marquee button span {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.marquee button strong {
+  display: block;
+  font-size: 1.45rem;
+  font-weight: 900;
+}
+
+.marquee p {
+  margin: 0;
+  padding: 13px 16px 15px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.marquee p strong {
+  display: block;
+  font-size: 1.15rem;
+  font-weight: 900;
+}
+
+.big-screen {
+  background: #14161c;
+  color: #fff;
+  border: 10px solid #14161c;
+}
+
+.film {
+  position: relative;
+  height: clamp(210px, 46svh, 430px);
+  background: #000;
+  overflow: hidden;
+}
+
+.film .scene-canvas {
+  animation: film-start 900ms ease-out;
+}
+
+@keyframes film-start {
+  from {
+    opacity: 0;
+  }
+}
+
+.film-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto 1fr;
+  /* Room for two lines of each, so the screen stays put between features. */
+  min-height: 172px;
+}
+
+.film-card h2 {
+  margin: 0;
+  padding: 14px 20px 0;
+  font-family: Nunito, "Segoe UI", sans-serif;
+  font-size: 1.9rem;
+  font-weight: 900;
+  line-height: 1.15;
+}
+
+.film-card p {
+  margin: 0;
+  padding: 6px 20px 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.film-card p:last-of-type {
+  padding-bottom: 16px;
+  font-weight: 900;
+}
+
+.film-card a {
+  grid-area: 1 / 2 / span 3;
+  display: grid;
+  place-items: center;
+  min-width: 170px;
+  padding: 16px 22px;
+  background: #ffd23f;
+  color: #14161c;
+  font-size: 1.35rem;
+  font-weight: 900;
+}
+
+.film-card a:hover,
+.film-card a:focus-visible {
+  background: #fff;
+}
+
+.film-card a:focus-visible {
+  outline: 4px solid #1f5fae;
+  outline-offset: -4px;
+}
+
+/* Everyone else drove. The pictures are cells of the sprite sheets on /modes. */
+.drivein-row {
+  --cell: 200px;
+  display: flex;
+  justify-content: center;
+  height: 168px;
+  margin-bottom: 40px;
+  overflow: hidden;
+}
+
+.drivein-row i {
+  flex: none;
+  width: 78px;
+  border-left: 5px solid #f4f1e9;
+  background-size: calc(var(--cell) * 4) calc(var(--cell) * 8);
+  background-position: calc((73px - var(--cell)) / 2) calc((168px - var(--cell)) / 2 - var(--cell) * var(--car));
+}
+
+.drivein-row i:last-child {
+  border-right: 5px solid #f4f1e9;
+  width: 83px;
+}
+
+.drivein-row .is-walker {
+  position: relative;
+}
+
+.drivein-row .is-walker::before {
+  content: "";
+  position: absolute;
+  top: 38px;
+  left: -14px;
+  width: 100px;
+  height: 100px;
+  background: var(--walker) 0 0 / 400px 100px;
+  animation: watch-hop 4s infinite;
+}
+
+@keyframes watch-hop {
+  0%,
+  88%,
+  100% {
+    transform: none;
+  }
+  94% {
+    transform: translateY(-16px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .film .scene-canvas,
+  .drivein-row .is-walker::before {
+    animation: none;
+  }
+}
+
+@media (max-width: 860px) {
+  .drivein-show {
+    grid-template-columns: minmax(0, 560px);
+    gap: 0;
+    padding: 14px 14px 0;
+  }
+
+  .marquee {
+    margin-bottom: 18px;
+  }
+
+  .marquee::after {
+    height: 18px;
+  }
+
+  .marquee h1 {
+    padding: 13px 14px;
+    font-size: 1.05rem;
+  }
+
+  .marquee button {
+    padding: 7px 14px 8px;
+  }
+
+  .marquee button strong {
+    font-size: 1.2rem;
+  }
+
+  .marquee p {
+    padding: 8px 14px 9px;
+  }
+
+  .big-screen {
+    border-width: 7px;
+  }
+
+  .film {
+    height: 240px;
+  }
+
+  .film-card {
+    display: block;
+    min-height: 0;
+  }
+
+  .film-card h2 {
+    font-size: 1.6rem;
+  }
+}
+
+.daily-streets {
+  width: min(1106px, calc(100% - 54px));
+  margin: 0 auto 90px;
+  background: #14161c;
+  color: #fff;
+  scroll-margin-top: 80px;
+}
+
+.daily-streets h2 {
+  margin: 0;
+  padding: 15px 18px;
+  background: #000;
+  color: #ffd23f;
+  font-family: "Press Start 2P", monospace;
+  font-size: 1.05rem;
+  font-weight: 400;
+  line-height: 1.1;
+}
+
+.daily-streets p {
+  margin: 0;
+  padding: 12px 18px;
+  font-weight: 600;
+}
+
+.daily-streets ul {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.daily-streets li {
+  border-top: 2px solid #2b2f3a;
+}
+
+.daily-streets li:nth-child(odd) {
+  border-right: 2px solid #2b2f3a;
+}
+
+.daily-streets a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 100%;
+  padding: 12px 18px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.daily-streets a:hover,
+.daily-streets a:focus-visible {
+  background: #2b2f3a;
+  outline: none;
+}
+
+.daily-streets strong {
+  display: block;
+  font-size: 1.15rem;
+  font-weight: 900;
+}
+
+.daily-streets em {
+  flex: none;
+  color: #ffd23f;
+  font-style: normal;
+  font-weight: 800;
+}
+
+@media (max-width: 860px) {
+  .daily-streets {
+    width: min(492px, calc(100% - 28px));
+  }
+
+  .daily-streets ul {
+    grid-template-columns: 1fr;
+  }
+
+  .daily-streets li:nth-child(odd) {
+    border-right: 0;
+  }
+}
+
+/* The rules of a daily challenge, before the first hop. */
+.daily-intro {
+  position: absolute;
+  top: 50%;
+  left: 24px;
+  width: min(400px, calc(100% - 28px));
+  transform: translateY(-50%);
+  background: #14161c;
+  color: #fff;
+  font-size: 1.1rem;
+  font-weight: 600;
+  line-height: 1.45;
+  pointer-events: none;
+}
+
+.daily-intro h1 {
+  margin: 0;
+  padding: 16px;
+  background: #000;
+  color: #ffd23f;
+  font-family: "Press Start 2P", monospace;
+  font-size: 1.15rem;
+  font-weight: 400;
+  line-height: 1.3;
+}
+
+.daily-intro p {
+  margin: 0;
+  padding: 12px 16px 0;
+}
+
+.daily-intro p:last-child {
+  padding-bottom: 16px;
+}
+
+.trip-body > .trip-daily {
+  padding-bottom: 12px;
+  border-bottom: 2px solid #2b2f3a;
+}
+
+@media (max-width: 700px) {
+  .daily-intro {
+    top: 168px;
+    left: 14px;
+    transform: none;
+    font-size: 1rem;
+  }
+}
+
+/* Today's challenges in the newspaper. */
+.paper .paper-dailies {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.paper-dailies li {
+  padding: 7px 0;
+  border-top: 1px solid #1a1a1a;
+}
+
+.paper-dailies a {
+  display: block;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.paper-dailies .is-done a {
+  text-decoration: line-through;
+}
+
+/* Achievements: road signs on the grass beside a road. */
+.signs {
+  min-height: calc(100svh - 65px);
+  background: #84b95e;
+}
+
+.sign-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 34px 22px;
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 34px 20px 90px;
+  list-style: none;
+}
+
+.sign-post {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.road-sign {
+  width: 150px;
+  margin: 0 auto;
+  transform-origin: 50% 100%;
+}
+
+.sign-post:hover .road-sign,
+.sign-post:focus-visible .road-sign {
+  animation: sign-wobble 500ms ease-out;
+}
+
+@keyframes sign-wobble {
+  25% {
+    transform: rotate(-4deg);
+  }
+
+  60% {
+    transform: rotate(3deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sign-post .road-sign {
+    animation: none !important;
+  }
+}
+
+.sign-board {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 8px;
+  background: #14161c;
+  color: #fff;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.sign-post:hover .sign-board,
+.sign-post:focus-visible .sign-board {
+  outline: 4px solid #ffd23f;
+}
+
+.sign-post:focus-visible {
+  outline: none;
+}
+
+.sign-board strong {
+  padding: 12px 14px;
+  background: #000;
+  color: #ffd23f;
+  font-family: "Press Start 2P", monospace;
+  font-size: 0.85rem;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+/* Room for two lines, so the text lines up across a row. */
+@media (min-width: 701px) {
+  .sign-board strong {
+    display: grid;
+    align-items: center;
+    min-height: 62px;
+  }
+}
+
+.sign-board span {
+  flex: 1;
+  padding: 10px 14px 0;
+}
+
+.sign-board em {
+  padding: 8px 14px 10px;
+  font-style: normal;
+  font-weight: 900;
+}
+
+/* How close you are, along the bottom edge. */
+.sign-board i {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 8px;
+  background: #ffd23f;
+}
+
+.is-up .sign-board em {
+  color: #ffd23f;
+}
+
+@media (max-width: 960px) {
+  .sign-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Signs beside their text, so the list stays short on a phone. */
+@media (max-width: 700px) {
+  .sign-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    padding: 24px 14px 90px;
+  }
+
+  .sign-post {
+    flex-direction: row;
+    align-items: flex-end;
+    gap: 10px;
+  }
+
+  .road-sign {
+    flex: none;
+    width: 92px;
+  }
+
+  .sign-board {
+    align-self: stretch;
+  }
 }

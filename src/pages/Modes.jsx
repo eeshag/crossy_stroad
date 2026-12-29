@@ -1,21 +1,23 @@
 import { Link } from 'react-router-dom'
+import busView from '../assets/modes/bus.webp'
 import dailyView from '../assets/modes/daily.webp'
 import endlessView from '../assets/modes/endless.webp'
 import errandsView from '../assets/modes/errands.webp'
-import somewhereView from '../assets/modes/somewhere.webp'
 import StreetLife from '../components/StreetLife.jsx'
 import { useGame } from '../context/GameContext.jsx'
-import { getDailyChallenge } from '../data/challenges.js'
-import { SCENARIOS } from '../data/scenarios.js'
+import { finishedToday, getDailies } from '../data/daily.js'
+import { ENDINGS } from '../data/trip.js'
 import { sfx } from '../lib/audio.js'
-import { todayKey } from '../lib/storage.js'
+import { useNow } from '../lib/useNow.js'
 
 /** A four-way intersection with one game mode on each corner. */
 export default function Modes() {
   const { state } = useGame()
-  const daily = getDailyChallenge()
-  const dailyDone = state.challenges.completions[todayKey()]?.completed
-  const routes = SCENARIOS.filter(({ id }) => state.getSomewhere.completed[id]?.completed).length
+  const now = useNow()
+  const dailies = getDailies(now)
+  const done = finishedToday(state, now)
+  const endings = Object.keys(ENDINGS)
+  const found = endings.filter((id) => state.trip.endings[id]).length
 
   const corners = [
     {
@@ -35,20 +37,20 @@ export default function Modes() {
       record: `Most errands: ${state.errands.best}`,
     },
     {
-      to: '/somewhere',
-      look: 'somewhere',
-      view: somewhereView,
-      name: 'Get Somewhere',
-      text: 'The store is right there. The way to the store is not.',
-      record: `Routes finished: ${routes} of ${SCENARIOS.length}`,
+      to: '/bus',
+      look: 'bus',
+      view: busView,
+      name: 'Take the Bus',
+      text: 'You have a job interview at 9:00 and no car. Pick your way there.',
+      record: `Endings found: ${found} of ${endings.length}`,
     },
     {
       to: '/challenges',
       look: 'daily',
       view: dailyView,
       name: 'Daily Challenge',
-      text: `Today: ${daily.name}. You get ${daily.timeLimit} seconds.`,
-      record: dailyDone ? 'Finished today' : 'Not finished today',
+      text: `One for each game. Today: ${dailies.map(({ name }) => name).join(', ')}.`,
+      record: `Finished today: ${dailies.filter(({ mode }) => done[mode]).length} of ${dailies.length}`,
     },
   ]
 

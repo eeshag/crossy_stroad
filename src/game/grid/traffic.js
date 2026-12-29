@@ -1,5 +1,5 @@
+import { looseDice } from '../../lib/dice.js'
 import { CAR_COLORS, vehicleWidth } from '../models.js'
-import { pick, rand } from '../traffic.js'
 import { PERIOD, ROAD, noise } from './city.js'
 
 /*
@@ -49,7 +49,7 @@ const originOf = (dir, edge) => Math.round(dir > 0 ? edge + 0.5 : -(edge + ROAD 
 const roadStart = (index) => Math.floor(index / PERIOD) * PERIOD
 const HEADING = { h: { 1: 0, '-1': Math.PI }, v: { 1: Math.PI / 2, '-1': -Math.PI / 2 } }
 
-export function createGridTraffic({ seed, city, onAdd, onRemove, onWalk }) {
+export function createGridTraffic({ seed, city, dice = () => looseDice, onAdd, onRemove, onWalk }) {
   const lanes = new Map()
   // Push-button intersections, by origin: how long each has held its lights.
   const buttons = new Map()
@@ -109,7 +109,7 @@ export function createGridTraffic({ seed, city, onAdd, onRemove, onWalk }) {
 
   function laneFor(axis, index) {
     const key = `${axis}${index}`
-    if (!lanes.has(key)) lanes.set(key, { axis, index, dir: directionOf(axis, index), cars: [], exits: [], filled: new Set(), wait: 0 })
+    if (!lanes.has(key)) lanes.set(key, { axis, index, dir: directionOf(axis, index), dice: dice(key), cars: [], exits: [], filled: new Set(), wait: 0 })
     return lanes.get(key)
   }
 
@@ -143,15 +143,15 @@ export function createGridTraffic({ seed, city, onAdd, onRemove, onWalk }) {
   function planTurn(lane, car) {
     car.turnAt = null
     car.side = turnFrom(lane.index)
-    if (car.side && (car.kind === 'car' || car.kind === 'pickup') && Math.random() < TURNS[car.side].chance) {
+    if (car.side && (car.kind === 'car' || car.kind === 'pickup') && lane.dice.random() < TURNS[car.side].chance) {
       car.turnAt = nextEdge(lane.dir, car.u + car.w / 2)
     }
   }
 
   function spawn(lane, u) {
-    const kind = pick(['car', 'car', 'car', 'pickup', 'truck', 'bus'])
+    const kind = lane.dice.pick(['car', 'car', 'car', 'pickup', 'truck', 'bus'])
     const size = kind === 'pickup' ? settings.pickupSize : 0
-    const car = { kind, size, w: vehicleWidth(kind, size), dir: 1, color: pick(CAR_COLORS), u, v: settings.speed }
+    const car = { kind, size, w: vehicleWidth(kind, size), dir: 1, color: lane.dice.pick(CAR_COLORS), u, v: settings.speed }
     // Keep the rear bumper where the caller asked for it.
     car.u += car.w / 2
     planTurn(lane, car)
@@ -178,10 +178,10 @@ export function createGridTraffic({ seed, city, onAdd, onRemove, onWalk }) {
       const start = edge + BOX + 1.1
       const end = edge + PERIOD - STOP_BEFORE
       if (lane.cars.some((car) => car.u > start - 3 && car.u < end + 3)) return
-      let u = start + rand(0, 3)
+      let u = start + lane.dice.rand(0, 3)
       for (let i = 0; i < 4 && u < end - 2.8; i += 1) {
-        if (Math.random() < settings.density / 2.2) u += spawn(lane, u).w
-        u += rand(0.8, 2.6)
+        if (lane.dice.random() < settings.density / 2.2) u += spawn(lane, u).w
+        u += lane.dice.rand(0.8, 2.6)
       }
     })
     lane.filled = segments
@@ -195,7 +195,7 @@ export function createGridTraffic({ seed, city, onAdd, onRemove, onWalk }) {
     const first = lane.cars.find((car) => car.u + car.w / 2 > start - 0.5)
     if (first && first.u - first.w / 2 < start + 3.6) return
     spawn(lane, start)
-    lane.wait = rand(1.4, 4.6) / settings.density
+    lane.wait = lane.dice.rand(1.4, 4.6) / settings.density
   }
 
   /** Room left in the block after `edge`, if everyone in it had to stop. */

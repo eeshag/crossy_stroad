@@ -41,9 +41,13 @@ export default function StreetLife() {
       const width = street.clientWidth
       const height = street.clientHeight
       const box = street.getBoundingClientRect()
-      const stacked = window.matchMedia('(max-width: 760px)').matches
+      // A page can lay out its own straight roads instead of an intersection.
+      const strips = [...street.querySelectorAll('.road-strip')].map((strip) => strip.getBoundingClientRect())
+      const stacked = strips.length > 0 || window.matchMedia('(max-width: 760px)').matches
       const next = { kind: stacked ? 'rows' : 'cross', width, height, view: [80 - box.top, window.innerHeight - box.top] }
-      if (stacked) {
+      if (strips.length) {
+        next.roads = strips.map(({ top, bottom }) => ({ curb: top - box.top - 3, y: (top + bottom) / 2 - box.top }))
+      } else if (stacked) {
         const blocks = [...street.querySelectorAll('.corner')].map((block) => block.getBoundingClientRect())
         next.roads = blocks.map(({ bottom }, i) => ({
           curb: bottom - box.top - 3,

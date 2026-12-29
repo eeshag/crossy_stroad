@@ -1,5 +1,5 @@
+import { looseDice } from '../../lib/dice.js'
 import { CAR_COLORS, COMPACT, vehicleWidth } from '../models.js'
-import { pick, rand } from '../traffic.js'
 import { DRIVEWAYS, isLot, PERIOD, ROAD } from './city.js'
 
 const RADIUS = 0.6
@@ -9,9 +9,9 @@ const STREET = -2
 const DRIVEWAY_SPEED = 2.8
 const MAX_CARS = 5
 // Backing out: a twitch of warning, then reverse, hesitate, and pull back in.
-const BACKING = { warn: 0.45, out: 0.5, pause: 0.6, back: 0.8 }
-const BACKING_TIME = BACKING.warn + BACKING.out + BACKING.pause + BACKING.back
-const BACKING_DISTANCE = 1.05
+export const BACKING = { warn: 0.45, out: 0.5, pause: 0.6, back: 0.8 }
+export const BACKING_TIME = BACKING.warn + BACKING.out + BACKING.pause + BACKING.back
+export const BACKING_DISTANCE = 1.05
 // Loops that cars circle in every lot, as corners of the block's interior.
 const LOOPS = [
   { left: 1, right: 8, low: 1, high: 7, spin: 1, cars: [3, 4] },
@@ -19,7 +19,7 @@ const LOOPS = [
 ]
 
 /** Position and heading at a distance around a rounded rectangle. */
-function loopPose({ left, right, low, high }, spin, distance) {
+export function loopPose({ left, right, low, high }, spin, distance) {
   const across = right - left - RADIUS * 2
   const up = high - low - RADIUS * 2
   let d = distance
@@ -51,7 +51,7 @@ function loopPose({ left, right, low, high }, spin, distance) {
   return { x: left + RADIUS, y: low, heading: spin > 0 ? 0 : Math.PI }
 }
 
-const loopLength = ({ left, right, low, high }) => 2 * (right - left + high - low) - RADIUS * 8 + Math.PI * 2 * RADIUS
+export const loopLength = ({ left, right, low, high }) => 2 * (right - left + high - low) - RADIUS * 8 + Math.PI * 2 * RADIUS
 
 const OUTER = LOOPS[0]
 const OUTER_LENGTH = loopLength(OUTER)
@@ -60,7 +60,7 @@ const EXIT_AT = OUTER_LENGTH - ARC
 const ENTRY_AT = OUTER.right - OUTER.left - RADIUS * 2 + ARC
 
 /** How far out of its space a backing car is, from 0 to 1. */
-function backingOffset(time) {
+export function backingOffset(time) {
   let t = time - BACKING.warn
   if (t < 0) return 0
   if (t < BACKING.out) return t / BACKING.out
@@ -72,16 +72,18 @@ function backingOffset(time) {
  * Cars in parking lots: circling for a closer space, crossing the sidewalk to
  * come and go, and backing out after checking for cars but not for people.
  */
-export function createLotTraffic({ city, traffic, onAdd, onRemove, onWarn }) {
+export function createLotTraffic({ city, dice = () => looseDice, traffic, onAdd, onRemove, onWarn }) {
   const lots = new Map()
 
-  function newCar(kind, extra) {
-    const car = { kind, size: 0, w: vehicleWidth(kind), dir: 1, color: pick(CAR_COLORS), v: 0, lot: true, ...extra }
+  function newCar(roll, kind, extra) {
+    const car = { kind, size: 0, w: vehicleWidth(kind), dir: 1, color: roll.pick(CAR_COLORS), v: 0, lot: true, ...extra }
     onAdd(car)
     return car
   }
 
   function open(bx, by) {
+    const roll = dice(`lot ${bx},${by}`)
+    const { pick, rand } = roll
     const origin = { x: bx * PERIOD + ROAD + 1, y: by * PERIOD + ROAD + 1 }
     const loops = LOOPS.map((loop) => {
       const length = loopLength(loop)
@@ -89,7 +91,7 @@ export function createLotTraffic({ city, traffic, onAdd, onRemove, onWarn }) {
       const shift = rand(0, length)
       // Uneven spacing, but never close enough to touch.
       const cars = Array.from({ length: count }, (_, i) =>
-        newCar(pick(['car', 'car', 'pickup']), { at: (shift + ((i + rand(0, 0.35)) * length) / count) % length }),
+        newCar(roll, pick(['car', 'car', 'pickup']), { at: (shift + ((i + rand(0, 0.35)) * length) / count) % length }),
       )
       return { loop, length, cars, pace: rand(0.85, 1.15) }
     })
@@ -98,10 +100,10 @@ export function createLotTraffic({ city, traffic, onAdd, onRemove, onWarn }) {
       for (let iy = 0; iy < 8; iy += 1) {
         if (!city.cellAt(origin.x + ix, origin.y + iy).backer) continue
         const home = { x: origin.x + ix, y: origin.y + iy }
-        backers.push(newCar('car', { ...home, home, w: COMPACT, compact: true, heading: -Math.PI / 2, wait: rand(0.5, 6), time: null }))
+        backers.push(newCar(roll, 'car', { ...home, home, w: COMPACT, compact: true, heading: -Math.PI / 2, wait: rand(0.5, 6), time: null }))
       }
     }
-    return { origin, loops, backers, leaving: null, arriving: null, cooldown: rand(0, 3) }
+    return { dice: roll, origin, loops, backers, leaving: null, arriving: null, cooldown: rand(0, 3) }
   }
 
   function carsOf(lot) {
@@ -123,7 +125,7 @@ export function createLotTraffic({ city, traffic, onAdd, onRemove, onWarn }) {
         const before = car.at
         car.at = (car.at + loop.spin * car.v * dt + length) % length
         const wantsOut = loop === OUTER && before < EXIT_AT && car.at >= EXIT_AT && car.kind === 'car'
-        if (wantsOut && !lot.leaving && cars.length > 2 && Math.random() < 0.6) {
+        if (wantsOut && !lot.leaving && cars.length > 2 && lot.dice.random() < 0.6) {
           cars.splice(cars.indexOf(car), 1)
           car.y = lot.origin.y + OUTER.low + RADIUS
           lot.leaving = car
@@ -168,7 +170,7 @@ export function createLotTraffic({ city, traffic, onAdd, onRemove, onWarn }) {
       if (!car) return
       Object.assign(car, { lot: true, path: 0, committed: false })
       lot.arriving = car
-      lot.cooldown = rand(1.5, 6)
+      lot.cooldown = lot.dice.rand(1.5, 6)
     }
     const car = lot.arriving
     const total = ARC + OUTER.low - STREET
@@ -232,7 +234,7 @@ export function createLotTraffic({ city, traffic, onAdd, onRemove, onWarn }) {
       car.y = y
       car.x = car.home.x + (car.time < BACKING.warn ? Math.sin(car.time * 70) * 0.035 : 0)
       if (car.time < BACKING_TIME) return
-      Object.assign(car, { time: null, wait: rand(2.5, 8), ...car.home })
+      Object.assign(car, { time: null, wait: lot.dice.rand(2.5, 8), ...car.home })
     })
   }
 

@@ -5,7 +5,7 @@ import { buildGeometry, lettering, place, voxelMaterial } from './voxel.js'
 /** How far the world continues past the playable columns, in tiles. */
 export const SIDE = 15
 export const CAR_COLORS = ['#E85D5D', '#F5CB55', '#4A90D9', '#F4F1E9', '#9333EA', '#5FB57A']
-const VEHICLE_WIDTH = { car: 1.4, truck: 2.1, bus: 2.7 }
+const VEHICLE_WIDTH = { car: 1.4, truck: 2.1, bus: 2.7, bike: 0.8, tram: 3.4, person: 0.4 }
 
 export function hash(n) {
   const x = Math.sin(n * 127.1 + 11.7) * 43758.5453
@@ -94,7 +94,42 @@ function pickupPart(color, size) {
   return part
 }
 
-const vehicleParts = { car: carPart, truck: truckPart, bus: busPart, pickup: pickupPart }
+function bikePart(color) {
+  return [
+    [-0.27, 0.04, 0, 0.26, 0.26, 0.06, '#20242E'],
+    [0.27, 0.04, 0, 0.26, 0.26, 0.06, '#20242E'],
+    [0, 0.26, 0, 0.5, 0.06, 0.06, '#F4F1E9'],
+    [0.24, 0.3, 0, 0.06, 0.24, 0.34, '#4A5060'],
+    [-0.1, 0.3, 0, 0.18, 0.18, 0.24, P.navy],
+    [-0.06, 0.46, 0, 0.24, 0.3, 0.3, color],
+    [-0.02, 0.76, 0, 0.24, 0.22, 0.24, '#C98F6B'],
+    [-0.02, 0.94, 0, 0.3, 0.1, 0.28, P.offwhite],
+  ]
+}
+
+function tramPart() {
+  const part = [
+    [0, 0.06, 0, 3.4, 0.16, 0.6, '#3A3F4C'],
+    [0, 0.2, 0, 3.4, 0.72, 0.76, '#2F8F83'],
+    [0, 0.24, 0, 3.42, 0.1, 0.78, P.offwhite],
+    [0, 0.92, 0, 3.2, 0.08, 0.66, P.offwhite],
+  ]
+  for (let i = 0; i < 6; i += 1) part.push([-1.35 + i * 0.54, 0.46, 0, 0.42, 0.34, 0.79, P.glass])
+  part.push([1.7, 0.44, 0, 0.04, 0.38, 0.6, P.glass], [-1.7, 0.44, 0, 0.04, 0.38, 0.6, P.glass])
+  return part
+}
+
+function personPart(color) {
+  return [
+    [0, 0, 0.08, 0.14, 0.2, 0.12, P.navy],
+    [0, 0, -0.08, 0.14, 0.2, 0.12, P.navy],
+    [0, 0.18, 0, 0.26, 0.32, 0.38, color],
+    [0, 0.5, 0, 0.28, 0.26, 0.3, '#C98F6B'],
+    [-0.03, 0.7, 0, 0.32, 0.12, 0.34, '#4B2E1E'],
+  ]
+}
+
+const vehicleParts = { car: carPart, truck: truckPart, bus: busPart, pickup: pickupPart, bike: bikePart, tram: tramPart, person: personPart }
 const vehicleGeometry = new Map()
 
 export function createVehicleMesh({ kind, color, dir, size = 0, compact = false }) {
@@ -201,6 +236,15 @@ function signPart(text) {
   ]
 }
 
+/** Tall enough to read over the houses. */
+function wayOutPart() {
+  return [
+    [0, 0, 0, 0.1, 1.1, 0.1, '#4A5060'],
+    [0, 1.05, 0, 1.3, 0.52, 0.08, '#1F7A4D'],
+    ...lettering('OUT', 0, 1.47, 0.05, 0.065, P.offwhite),
+  ]
+}
+
 function begButtonPart() {
   return [
     [0, 0, 0, 0.1, 1.05, 0.1, '#4A5060'],
@@ -268,7 +312,106 @@ function parkedCarPart(seed) {
   ])
 }
 
-const GROUND = { grass: 0, dirt: -0.04, sidewalk: 0.05, road: -0.1, parking: -0.1 }
+/** Apartments over a shop. */
+function flatsPart(seed) {
+  const wall = ['#D98F6C', '#E3C48F', '#9DB7C9', '#C9A6B8', '#B5C7A0'][Math.floor(hash(seed) * 5)]
+  const part = [
+    [0, 0, 0, 1, 0.6, 0.9, P.shop],
+    [0, 0.06, 0.46, 0.8, 0.34, 0.02, P.glass],
+    [0, 0.46, 0.5, 0.96, 0.08, 0.2, hash(seed + 1) > 0.5 ? P.red : P.roofAlt],
+    [0, 0.6, 0, 1, 0.94, 0.9, wall],
+    [0, 1.54, 0, 1.02, 0.08, 0.96, P.offwhite],
+  ]
+  ;[0.7, 1.14].forEach((y) => [-0.25, 0.25].forEach((x) => part.push([x, y, 0.46, 0.24, 0.26, 0.02, P.glass])))
+  part.push([-0.25, 0.64, 0.5, 0.3, 0.08, 0.12, P.treeLight])
+  return part
+}
+
+/** The same building, with the name of the shop on it. */
+function namedShopPart(name, seed) {
+  return [...flatsPart(seed), [0, 0.44, 0.52, 1, 0.3, 0.12, P.navy], ...lettering(name, 0, 0.7, 0.59, 0.046, P.yellow)]
+}
+
+const lampPart = () => [
+  [0, 0, 0, 0.09, 1.1, 0.09, '#2F3A36'],
+  [0, 1.1, 0, 0.24, 0.22, 0.24, '#FFF1B8'],
+  [0, 1.32, 0, 0.3, 0.06, 0.3, '#2F3A36'],
+]
+
+const flowersPart = (seed) => [
+  [0, 0, 0, 0.7, 0.22, 0.5, '#A8703F'],
+  [0, 0.22, 0, 0.6, 0.1, 0.4, P.treeLight],
+  ...[-0.2, 0, 0.2].map((x, i) => [x, 0.3, i % 2 ? 0.08 : -0.08, 0.14, 0.12, 0.14, ['#F2A7C3', P.yellow, P.red, P.offwhite][Math.floor(hash(seed + i) * 4)]]),
+]
+
+const benchPart = () => [
+  [0, 0.22, 0.05, 0.9, 0.08, 0.34, '#A8703F'],
+  [0, 0.34, -0.12, 0.9, 0.24, 0.06, '#A8703F'],
+  [-0.34, 0, 0.05, 0.08, 0.24, 0.3, '#4A5060'],
+  [0.34, 0, 0.05, 0.08, 0.24, 0.3, '#4A5060'],
+]
+
+const stallPart = (seed) => [
+  [0, 0, 0, 0.86, 0.36, 0.5, '#A8703F'],
+  ...[-0.26, 0, 0.26].map((x, i) => [x, 0.36, 0, 0.22, 0.1, 0.36, [P.red, P.yellow, P.treeLight][(i + Math.floor(hash(seed) * 3)) % 3]]),
+  [-0.4, 0, -0.2, 0.06, 0.95, 0.06, P.offwhite],
+  [0.4, 0, -0.2, 0.06, 0.95, 0.06, P.offwhite],
+  ...[-0.36, -0.12, 0.12, 0.36].map((x, i) => [x, 0.92, 0, 0.24, 0.08, 0.76, i % 2 ? P.offwhite : hash(seed) > 0.5 ? P.red : P.roofAlt]),
+]
+
+/** A table, an umbrella, and somebody who is not in a hurry. */
+const cafePart = (seed) => [
+  [0.12, 0, 0, 0.08, 0.34, 0.08, '#4A5060'],
+  [0.12, 0.34, 0, 0.48, 0.05, 0.48, P.offwhite],
+  [0.12, 0.39, 0, 0.05, 0.6, 0.05, '#4A5060'],
+  [0.12, 0.98, 0, 0.86, 0.07, 0.8, hash(seed) > 0.5 ? P.red : P.yellow],
+  [0.12, 1.05, 0, 0.5, 0.07, 0.46, P.offwhite],
+  ...personPart(CAR_COLORS[Math.floor(hash(seed + 2) * CAR_COLORS.length)]).map(([x, y, z, ...rest]) => [x - 0.34, y, z, ...rest]),
+]
+
+/** Fills three tiles by two; the tiles around it are solid. */
+const fountainPart = () => [
+  [0, 0, -0.5, 2.7, 0.3, 1.8, '#C9C2B2'],
+  [0, 0.3, -0.5, 2.4, 0.02, 1.5, '#6FB9D9'],
+  [0, 0.3, -0.5, 0.4, 0.5, 0.4, '#C9C2B2'],
+  [0, 0.8, -0.5, 1.1, 0.12, 0.8, '#C9C2B2'],
+  [0, 0.92, -0.5, 0.9, 0.02, 0.6, '#6FB9D9'],
+  [0, 0.92, -0.5, 0.14, 0.5, 0.14, '#D8F1FA'],
+  [-0.5, 0.32, -0.5, 0.1, 0.55, 0.1, '#D8F1FA'],
+  [0.5, 0.32, -0.5, 0.1, 0.55, 0.1, '#D8F1FA'],
+]
+
+const ducksPart = () =>
+  [[-0.22, 0.1, '#F4F1E9'], [0.2, -0.18, '#8B5A3C'], [0.24, 0.26, P.yellow]].flatMap(([x, z, color], i) => {
+    const size = i === 2 ? 0.7 : 1
+    return [
+      [x, 0, z, 0.26 * size, 0.14 * size, 0.18 * size, color],
+      [x + 0.1 * size, 0.12 * size, z, 0.12 * size, 0.16 * size, 0.12 * size, color],
+      [x + 0.19 * size, 0.18 * size, z, 0.08 * size, 0.04, 0.08 * size, '#E8862C'],
+    ]
+  })
+
+const swingPart = () => [
+  [-0.44, 0, 0, 0.08, 1.05, 0.08, P.red],
+  [0.44, 0, 0, 0.08, 1.05, 0.08, P.red],
+  [0, 1.05, 0, 0.98, 0.08, 0.08, P.red],
+  [-0.12, 0.28, 0, 0.03, 0.78, 0.03, '#4A5060'],
+  [0.12, 0.28, 0, 0.03, 0.78, 0.03, '#4A5060'],
+  [0, 0.24, 0, 0.32, 0.05, 0.2, P.yellow],
+]
+
+const dogPart = () => [
+  ...[[-0.18, 0.09], [-0.18, -0.09], [0.16, 0.09], [0.16, -0.09]].map(([x, z]) => [x, 0, z, 0.08, 0.16, 0.08, '#8B5A3C']),
+  [0, 0.14, 0, 0.5, 0.22, 0.28, '#A8703F'],
+  [0.26, 0.3, 0, 0.26, 0.24, 0.26, '#A8703F'],
+  [0.42, 0.32, 0, 0.12, 0.1, 0.16, P.offwhite],
+  [0.22, 0.52, 0.09, 0.08, 0.08, 0.06, '#6B4A2B'],
+  [0.22, 0.52, -0.09, 0.08, 0.08, 0.06, '#6B4A2B'],
+  [-0.28, 0.3, 0, 0.06, 0.2, 0.06, '#A8703F'],
+]
+
+const GROUND = { grass: 0, dirt: -0.04, sidewalk: 0.05, road: -0.1, parking: -0.1, bike: -0.02, tram: -0.04, plaza: 0.05, water: -0.2 }
+const PAVING = { bike: '#5FA37C', tram: '#A7A296', plaza: '#D29A76', water: '#5FAFD0' }
 
 export function groundHeight(surface) {
   return GROUND[surface] ?? 0
@@ -290,7 +433,24 @@ export const PROPS = {
     [0, 0.95, 0, 0.2, 0.34, 0.2, '#20242E'],
     [0, 1.29, 0, 0.24, 0.05, 0.24, P.yellow],
   ],
+  wayOut: wayOutPart,
   endSign: () => signPart('END'),
+  flats: flatsPart,
+  lamp: lampPart,
+  flowers: flowersPart,
+  bench: benchPart,
+  stall: stallPart,
+  cafe: cafePart,
+  fountain: fountainPart,
+  ducks: ducksPart,
+  swing: swingPart,
+  dog: dogPart,
+  ...Object.fromEntries(['BREAD', 'BOOKS', 'HAIR', 'MAIL', 'FOOD'].map((name) => [`shop${name}`, (seed) => namedShopPart(name, seed)])),
+  tramStop: () => [
+    [-0.4, 0, 0, 0.08, 0.6, 0.08, '#4A5060'],
+    [-0.4, 0.56, 0, 0.98, 0.36, 0.06, '#2F8F83'],
+    ...lettering('TRAM', -0.4, 0.87, 0.04, 0.05, P.offwhite),
+  ],
   busStop: () => signPart('BUS').map(([x, ...rest]) => [x - 0.3, ...rest]),
 }
 
@@ -303,6 +463,7 @@ export function groundColor(surface, index, outside) {
   if (surface === 'dirt') return outside ? '#836C4E' : '#A0865F'
   if (surface === 'sidewalk') return outside ? '#B5AE9F' : '#D9D3C5'
   if (surface === 'parking') return outside ? '#5D6370' : '#717887'
+  if (PAVING[surface]) return PAVING[surface]
   return outside ? '#484D58' : '#565C68'
 }
 
@@ -357,6 +518,11 @@ export function createRowMesh({ index, z, cells, side, lines = {} }) {
       part.push([col + hash(col + index) * 0.5 - 0.25, y, z + 0.2, 0.08, 0.09, 0.08, flower])
     }
   })
+
+  if (side.surface === 'tram') {
+    const y = groundHeight('tram')
+    ;[-0.24, 0.24].forEach((dz) => part.push([(cols - 1) / 2, y, z + dz, cols + SIDE * 2, 0.02, 0.05, '#5B5F6B']))
+  }
 
   if (side.props?.length) {
     const y = groundHeight(side.surface)

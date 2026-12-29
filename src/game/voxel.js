@@ -54,26 +54,42 @@ export const GLYPHS = {
   C: ['111', '100', '100', '100', '111'],
   D: ['110', '101', '101', '101', '110'],
   E: ['111', '100', '110', '100', '111'],
-  M: ['101', '111', '111', '101', '101'],
+  F: ['111', '100', '110', '100', '100'],
+  G: ['111', '100', '101', '101', '111'],
+  H: ['101', '101', '111', '101', '101'],
+  I: ['111', '010', '010', '010', '111'],
+  K: ['101', '101', '110', '101', '101'],
+  L: ['100', '100', '100', '100', '111'],
+  M: ['10001', '11011', '10101', '10001', '10001'],
   N: ['110', '101', '101', '101', '101'],
   O: ['111', '101', '101', '101', '111'],
+  P: ['110', '101', '110', '100', '100'],
   R: ['110', '101', '110', '101', '101'],
   S: ['111', '100', '111', '001', '111'],
   T: ['111', '010', '010', '010', '010'],
   U: ['101', '101', '101', '101', '111'],
+  W: ['10001', '10001', '10101', '11011', '10001'],
   Y: ['101', '101', '010', '010', '010'],
+}
+
+const glyphWidth = (letter) => GLYPHS[letter]?.[0].length ?? 3
+
+/** Width of a line of lettering, in letter pixels. */
+export function textWidth(text) {
+  return [...text].reduce((sum, letter) => sum + glyphWidth(letter) + 1, -1)
 }
 
 /** Blocky lettering that faces the camera, centred on x with its top at y. */
 export function lettering(text, x, y, z, size, color) {
   const part = []
-  const left = x - ((text.length * 4 - 1) * size) / 2
-  text.split('').forEach((letter, i) => {
+  let left = x - (textWidth(text) * size) / 2
+  ;[...text].forEach((letter) => {
     GLYPHS[letter]?.forEach((line, r) => {
       line.split('').forEach((bit, c) => {
-        if (bit === '1') part.push([left + (i * 4 + c + 0.5) * size, y - (r + 1) * size, z, size, size, 0.02, color])
+        if (bit === '1') part.push([left + (c + 0.5) * size, y - (r + 1) * size, z, size, size, 0.02, color])
       })
     })
+    left += (glyphWidth(letter) + 1) * size
   })
   return part
 }

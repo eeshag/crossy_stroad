@@ -2,10 +2,11 @@ import { Link, useLocation } from 'react-router-dom'
 import { Volume2, VolumeX } from 'lucide-react'
 import { sfx } from '../lib/audio.js'
 import { useGame } from '../context/GameContext.jsx'
+import Logo from './Logo.jsx'
 
 // Each link stays lit on every page that belongs to it.
 const LINKS = [
-  { to: '/modes', label: 'Play', covers: ['/modes', '/play', '/somewhere', '/challenges'] },
+  { to: '/modes', label: 'Play', covers: ['/modes', '/play', '/bus', '/daily', '/challenges'] },
   { to: '/leaderboard', label: 'Scores', covers: ['/leaderboard', '/achievements'] },
   { to: '/concepts', label: 'Concepts', covers: ['/concepts'] },
 ]
@@ -18,7 +19,7 @@ export default function Nav({ compact = false }) {
   return (
     <header className={`site-nav ${compact ? 'compact' : ''}`}>
       <Link to="/" className="brand" aria-label="Crossy Stroad home" onClick={() => sfx.click()}>
-        <span className="brand-mark">CS</span>
+        <Logo />
         <span className="brand-name">CROSSY STROAD</span>
       </Link>
       <nav className="nav-links" aria-label="Main">

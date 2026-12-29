@@ -15,11 +15,16 @@ export const DEFAULT_STATE = {
     transitCompleted: 0,
     parkingCompleted: 0,
     utopiaCompleted: 0,
-    somewhereWins: 0,
   },
-  getSomewhere: { completed: {} },
-  challenges: { completions: {}, best: {} },
+  // Endings found in Take the Bus: { endingId: true }.
+  trip: { endings: {} },
+  // Daily challenges finished: { '2026-01-31': { endless: true } }.
+  daily: {},
+  // Best scores on the side streets: { challengeId: score }.
+  challenges: { best: {} },
   achievements: {},
+  // Votes on the Concepts page: { conceptId: 'approved' | 'denied' }.
+  town: { votes: {} },
 }
 
 function clone(value) {

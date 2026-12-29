@@ -6,6 +6,7 @@ import {
   Mesh,
   OrthographicCamera,
   PCFShadowMap,
+  PointLight,
   Scene,
   Vector3,
   WebGLRenderer,
@@ -40,16 +41,19 @@ export function screenAngle(dx, dy) {
   return (Math.atan2(right, up) * 180) / Math.PI
 }
 
-/** Shared 3D view: renderer, tilted camera, sun, player model, and effects. */
-export function createStage(canvas, { minHeight = 12, minWidth = 9.5, maxWidth = 25 } = {}) {
+/**
+ * Shared 3D view: renderer, tilted camera, sun, player model, and effects.
+ * At `night`, the only good light is the one you carry.
+ */
+export function createStage(canvas, { minHeight = 12, minWidth = 9.5, maxWidth = 25, night = false } = {}) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = PCFShadowMap
 
   const scene = new Scene()
-  scene.background = new Color('#648F49')
-  scene.add(new HemisphereLight('#EAF4FF', '#9A8F78', 1.9))
-  const sun = new DirectionalLight('#FFF1D6', 2.3)
+  scene.background = new Color(night ? '#0E1420' : '#648F49')
+  scene.add(night ? new HemisphereLight('#7F9BD6', '#2A3148', 0.32) : new HemisphereLight('#EAF4FF', '#9A8F78', 1.9))
+  const sun = new DirectionalLight(night ? '#8FA8E0' : '#FFF1D6', night ? 0.18 : 2.3)
   sun.castShadow = true
   sun.shadow.mapSize.set(2048, 2048)
   Object.assign(sun.shadow.camera, { left: -21, right: 21, top: 21, bottom: -21, near: 1, far: 60 })
@@ -61,6 +65,11 @@ export function createStage(canvas, { minHeight = 12, minWidth = 9.5, maxWidth =
   const playerMesh = createPlayerMesh()
   player.add(playerMesh)
   player.scale.setScalar(1.12)
+  if (night) {
+    const lantern = new PointLight('#FFD98A', 26, 7, 1.4)
+    lantern.position.y = 2.6
+    player.add(lantern)
+  }
   scene.add(player)
 
   const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false

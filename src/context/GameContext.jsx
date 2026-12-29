@@ -1,10 +1,15 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { ACHIEVEMENTS, achievementProgress } from '../data/achievements.js'
-import { getDailyChallenge } from '../data/challenges.js'
+import { clockText, ENDINGS, madeIt } from '../data/trip.js'
 import { sfx, setAudioEnabled } from '../lib/audio.js'
-import { loadState, saveState, todayKey } from '../lib/storage.js'
+import { loadState, saveState } from '../lib/storage.js'
 
 const GameContext = createContext(null)
+const FEET_PER_STEP = 18
+
+function finishDaily(draft, { date, mode }) {
+  draft.daily[date] = { ...draft.daily[date], [mode]: true }
+}
 
 function unlockFromStats(state) {
   const unlocked = []
@@ -105,30 +110,47 @@ export function GameProvider({ children }) {
     })
   }, [update])
 
-  const recordSomewhere = useCallback((scenario, result) => {
+  const recordTrip = useCallback((trip, daily = null) => {
+    update((draft) => {
+      const distance = trip.steps * FEET_PER_STEP
+      const arrived = ['hired', 'grit', 'late', 'filled', 'won'].includes(trip.ending)
+      // Only the job interview's endings are collected.
+      if (!daily) draft.trip.endings[trip.ending] = true
+      draft.stats.gamesPlayed += 1
+      draft.stats.totalDistance += distance
+      if (arrived) draft.stats.destinationsReached += 1
+      if (arrived && trip.spent.ride > 0) draft.stats.transitCompleted = 1
+      if (daily && madeIt(trip)) finishDaily(draft, daily)
+      draft.stats.recentScores = [
+        {
+          mode: daily ? 'Daily Challenge' : 'Take the Bus',
+          score: clockText(trip.clock),
+          distance,
+          date: new Date().toISOString(),
+          label: daily?.name ?? ENDINGS[trip.ending].title,
+        },
+        ...draft.stats.recentScores,
+      ].slice(0, 12)
+      return draft
+    })
+  }, [update])
+
+  /** A daily challenge in Endless or Errand Run. High scores stay as they are. */
+  const recordDaily = useCallback((daily, result) => {
     update((draft) => {
       draft.stats.gamesPlayed += 1
       draft.stats.totalDistance += result.distance ?? 0
-      if (result.won) {
-        draft.stats.destinationsReached += 1
-        draft.stats.somewhereWins += 1
-        if (scenario.parkingLevel) draft.stats.parkingCompleted = 1
-        if (scenario.transit && result.usedBus) draft.stats.transitCompleted = 1
-        if (scenario.utopia) draft.stats.utopiaCompleted = 1
-        const prev = draft.getSomewhere.completed[scenario.id]
-        draft.getSomewhere.completed[scenario.id] = {
-          completed: true,
-          bestSeconds: Math.min(prev?.bestSeconds ?? Infinity, scenario.timeLimit - result.timeLeft),
-          bestScore: Math.max(prev?.bestScore ?? 0, result.score ?? 0),
-        }
-      }
+      draft.stats.sidewalkGaps += result.stats?.sidewalkGaps ?? 0
+      draft.stats.trafficSections += result.stats?.trafficSections ?? 0
+      draft.stats.maxLanesCrossed = Math.max(draft.stats.maxLanesCrossed, result.stats?.maxLanesCrossed ?? 0)
+      if (result.won) finishDaily(draft, daily)
       draft.stats.recentScores = [
         {
-          mode: 'Get Somewhere',
-          score: result.score ?? 0,
+          mode: 'Daily Challenge',
+          score: result.won ? 'Done' : `${result.progress.done}/${result.progress.count}`,
           distance: result.distance ?? 0,
           date: new Date().toISOString(),
-          label: scenario.name,
+          label: daily.name,
         },
         ...draft.stats.recentScores,
       ].slice(0, 12)
@@ -138,7 +160,6 @@ export function GameProvider({ children }) {
 
   const recordChallenge = useCallback((challenge, result) => {
     update((draft) => {
-      const date = todayKey()
       draft.stats.gamesPlayed += 1
       draft.stats.totalDistance += result.distance ?? 0
       if (result.stats) {
@@ -147,22 +168,14 @@ export function GameProvider({ children }) {
         draft.stats.maxLanesCrossed = Math.max(draft.stats.maxLanesCrossed, result.stats.maxLanesCrossed ?? 0)
       }
       if (result.won) {
-        if (challenge.id === getDailyChallenge().id) {
-          draft.challenges.completions[date] = {
-            id: challenge.id,
-            score: Math.max(draft.challenges.completions[date]?.score ?? 0, result.score ?? 0),
-            completed: true,
-          }
-        }
         draft.challenges.best[challenge.id] = Math.max(draft.challenges.best[challenge.id] ?? 0, result.score ?? 0)
         if (challenge.scenarioId === 'parking-purgatory') draft.stats.parkingCompleted = 1
-        if (challenge.scenarioId === 'last-bus') draft.stats.transitCompleted = 1
         if (challenge.scenarioId === 'walkable-utopia') draft.stats.utopiaCompleted = 1
         if (challenge.mode === 'somewhere') draft.stats.destinationsReached += 1
       }
       draft.stats.recentScores = [
         {
-          mode: 'Daily Challenge',
+          mode: 'Side street',
           score: result.score ?? 0,
           distance: result.distance ?? 0,
           date: new Date().toISOString(),
@@ -170,6 +183,20 @@ export function GameProvider({ children }) {
         },
         ...draft.stats.recentScores,
       ].slice(0, 12)
+      return draft
+    })
+  }, [update])
+
+  const castVote = useCallback((id, vote) => {
+    update((draft) => {
+      draft.town.votes[id] = vote
+      return draft
+    })
+  }, [update])
+
+  const clearVotes = useCallback(() => {
+    update((draft) => {
+      draft.town.votes = {}
       return draft
     })
   }, [update])
@@ -185,11 +212,14 @@ export function GameProvider({ children }) {
       setAudio,
       recordEndless,
       recordErrands,
-      recordSomewhere,
+      recordTrip,
+      recordDaily,
       recordChallenge,
+      castVote,
+      clearVotes,
       dismissToast,
     }),
-    [state, toasts, setAudio, recordEndless, recordErrands, recordSomewhere, recordChallenge, dismissToast],
+    [state, toasts, setAudio, recordEndless, recordErrands, recordTrip, recordDaily, recordChallenge, castVote, clearVotes, dismissToast],
   )
 
   return <GameContext.Provider value={value}>{children}</GameContext.Provider>

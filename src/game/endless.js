@@ -1,5 +1,6 @@
 import { pickHeadline } from '../data/headlines.js'
 import { sfx } from '../lib/audio.js'
+import { diceFor } from '../lib/dice.js'
 import { createHopper } from './hopper.js'
 import { createRowMesh, createSignalMesh, groundHeight, hash, signalFace } from './models.js'
 import { createStage, runLoop } from './stage.js'
@@ -10,8 +11,7 @@ import {
   laneDirection,
   laneHits,
   laneLines,
-  pick,
-  rand,
+  skipLane,
   updateFlow,
   updateLane,
 } from './traffic.js'
@@ -26,6 +26,9 @@ const WALK_SECONDS = 3
 // Overall Endless difficulty: faster cars and smaller gaps make it harder.
 const SPEED_SCALE = 1.18
 const GAP_SCALE = 0.78
+// A preview's camera: rows per second, and where it starts over.
+const TOUR_SPEED = 0.7
+const TOUR_ROWS = 45
 const DUST = { grass: '#8CC265', dirt: '#A0865F', sidewalk: '#D9D3C5', road: '#8A909C', parking: '#8A909C' }
 
 const SIDES = {
@@ -37,23 +40,19 @@ const SIDES = {
   strip: { surface: 'sidewalk', props: ['shop', 'mart'], density: 0.85 },
 }
 
-function irand(min, max) {
-  return Math.floor(rand(min, max + 1))
-}
-
-/** Pick obstacle columns, always leaving keepClear open so a route exists. */
-function obstacles(count, props, keepClear = [5]) {
-  const placed = new Map()
-  for (let guard = 0; placed.size < count && guard < 40; guard += 1) {
-    const col = irand(0, COLS - 1)
-    if (!keepClear.includes(col)) placed.set(col, pick(props))
-  }
-  return placed
-}
-
-export function createEndlessGame(canvas, { challenge = null, timeLimit = null } = {}) {
+/**
+ * `rules` are a daily challenge's; see data/daily.js. With a `seed`, every run
+ * has the same streets, and the same cars at the same moment. A `preview` is
+ * never played: the camera wanders up the road and starts over.
+ */
+export function createEndlessGame(canvas, { challenge = null, timeLimit = null, rules = {}, seed = null, preview = false } = {}) {
   const lanesMode = challenge === 'lanes'
-  const stage = createStage(canvas)
+  const stage = createStage(canvas, { night: rules.dark })
+  // In the dark, the only light is the one you carry, so stay beside it.
+  const touring = preview && !rules.dark && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  let dice
+  // Seconds the traffic has been moving.
+  let clock = 0
   let rows = []
   const visible = new Map()
   let started = false
@@ -66,11 +65,26 @@ export function createEndlessGame(canvas, { challenge = null, timeLimit = null }
   let cause = 'default'
   let stats
   let seenGaps
+  // What a daily challenge can ask for, besides distance.
+  let counts
   let timeLeft = timeLimit
   let headline = null
   // Push-to-walk crossings and streams of turning cars, by position.
   let crossings = []
   let flows = []
+
+  const irand = (min, max) => Math.floor(dice.rand(min, max + 1))
+  const chance = (odds) => dice.random() < odds
+
+  /** Pick obstacle columns, always leaving keepClear open so a route exists. */
+  function obstacles(count, props, keepClear = [5]) {
+    const placed = new Map()
+    for (let guard = 0; placed.size < count && guard < 40; guard += 1) {
+      const col = irand(0, COLS - 1)
+      if (!keepClear.includes(col)) placed.set(col, dice.pick(props))
+    }
+    return placed
+  }
 
   function addRow(row) {
     rows.push({ side: SIDES[row.surface], props: new Map(), lanes: 0, ...row })
@@ -78,8 +92,8 @@ export function createEndlessGame(canvas, { challenge = null, timeLimit = null }
 
   function grassRow() {
     const props = obstacles(irand(2, 4), ['tree', 'tree', 'bush'])
-    if (Math.random() < 0.6) props.set(0, 'house')
-    if (Math.random() < 0.6) props.set(COLS - 1, 'house')
+    if (chance(0.6)) props.set(0, 'house')
+    if (chance(0.6)) props.set(COLS - 1, 'house')
     addRow({ surface: 'grass', props })
   }
 
@@ -89,7 +103,7 @@ export function createEndlessGame(canvas, { challenge = null, timeLimit = null }
 
   function gapRow() {
     const props = obstacles(irand(0, 2), ['rock', 'bush'])
-    if (Math.random() < 0.5) props.set(pick([0, 2, 8, 10]), 'endSign')
+    if (chance(0.5)) props.set(dice.pick([0, 2, 8, 10]), 'endSign')
     addRow({ surface: 'dirt', props, sidewalkGap: true })
   }
 
@@ -107,7 +121,8 @@ export function createEndlessGame(canvas, { challenge = null, timeLimit = null }
           ? null
           : createLane({
               cols: COLS,
-              speed: speed * rand(0.85, 1.2),
+              dice,
+              speed: speed * dice.rand(0.85, 1.2),
               dir: laneDirection(i, lanes),
               gap,
               kinds,
@@ -118,7 +133,12 @@ export function createEndlessGame(canvas, { challenge = null, timeLimit = null }
   }
 
   function tuned(options) {
-    return { ...options, speed: options.speed * SPEED_SCALE, gap: options.gap.map((space) => space * GAP_SCALE) }
+    return {
+      ...options,
+      speed: options.speed * SPEED_SCALE * (rules.speed ?? 1),
+      gap: options.gap.map((space) => space * GAP_SCALE),
+      ...(rules.trucks && { kinds: ['pickup'], pickupSize: 3 }),
+    }
   }
 
   function parkingLot(difficulty) {
@@ -127,7 +147,7 @@ export function createEndlessGame(canvas, { challenge = null, timeLimit = null }
       if (i % 2 === 0) {
         const props = new Map()
         for (let col = 0; col < COLS; col += 1) {
-          if (col !== 5 && Math.random() < 0.42) props.set(col, 'parked')
+          if (col !== 5 && chance(0.42)) props.set(col, 'parked')
         }
         addRow({ surface: 'parking', props })
       } else {
@@ -137,11 +157,11 @@ export function createEndlessGame(canvas, { challenge = null, timeLimit = null }
           side: SIDES.road,
           lanes: 1,
           cause: 'parking',
-          traffic: createLane({ cols: COLS, ...tuned({ speed: 1.8 + difficulty * 1.2, gap: [4, 8 - difficulty * 2] }), dir: pick([1, -1]), kinds: ['car', 'pickup'] }),
+          traffic: createLane({ cols: COLS, dice, ...tuned({ speed: 1.8 + difficulty * 1.2, gap: [4, 8 - difficulty * 2], kinds: ['car', 'pickup'] }), dir: dice.pick([1, -1]) }),
         })
       }
     }
-    addRow({ surface: 'sidewalk', side: SIDES.strip, props: obstacles(4, ['shop', 'mart'], [4, 5, 6]) })
+    addRow({ surface: 'sidewalk', side: SIDES.strip, lotEnd: true, props: obstacles(4, ['shop', 'mart'], [4, 5, 6]) })
   }
 
   /** A wide road with a button you must bump to ask for a walk signal. */
@@ -159,7 +179,9 @@ export function createEndlessGame(canvas, { challenge = null, timeLimit = null }
       state: 'idle',
       time: 0,
       wait: 3 + difficulty * 1.5,
-      runner: null,
+      // The one driver who never stops for the walk signal.
+      runner: irand(curb + 1, rows.length - 1),
+      asked: false,
     })
   }
 
@@ -168,7 +190,7 @@ export function createEndlessGame(canvas, { challenge = null, timeLimit = null }
    * sides, so you share the street with turning cars or take the long way.
    */
   function turningBlock(options, difficulty) {
-    if (Math.random() < 0.5) sidewalkRow()
+    if (chance(0.5)) sidewalkRow()
     else gapRow()
     const col = irand(3, 7)
     const lanes = irand(3, 4)
@@ -180,7 +202,7 @@ export function createEndlessGame(canvas, { challenge = null, timeLimit = null }
     const depth = irand(1, 2)
     for (let i = 0; i < depth; i += 1) {
       const props = new Map()
-      for (let c = 0; c < COLS; c += 1) if (c !== col && c !== detour) props.set(c, Math.random() < 0.25 ? 'mart' : 'shop')
+      for (let c = 0; c < COLS; c += 1) if (c !== col && c !== detour) props.set(c, chance(0.25) ? 'mart' : 'shop')
       addRow({ surface: 'sidewalk', side: SIDES.strip, surfaces: street(), props })
     }
     addRow({ surface: 'sidewalk', surfaces: street() })
@@ -189,46 +211,73 @@ export function createEndlessGame(canvas, { challenge = null, timeLimit = null }
     flows.push(
       createTurningFlow({
         cols: COLS,
+        dice,
         fromRow,
         toRow,
         col,
-        speed: 1.9 + difficulty * 1.1,
+        speed: (1.9 + difficulty * 1.1) * (rules.speed ?? 1),
         gap: [3.4 - difficulty * 0.6, 7 - difficulty * 1.5],
-        kinds: ['car', 'car', 'pickup'],
+        kinds: rules.trucks ? ['pickup'] : ['car', 'car', 'pickup'],
         pickupSize: Math.min(1, options.pickupSize),
       }),
     )
   }
 
+  /** One sidewalk, then ten lanes, then one sidewalk, forever. */
   function generateLanesChallenge(index) {
-    const wave = Math.min(10, 2 + Math.floor((index - 3) / 4) * 2)
-    if (Math.random() < 0.45) sidewalkRow()
-    else gapRow()
-    road(wave, {
-      speed: 2.2 + wave * 0.14,
-      gap: [3.2, 6.5],
-      kinds: ['car', 'car', 'truck', 'bus'],
-      causeName: wave >= 8 ? 'lanes' : 'stroad',
-    })
+    const difficulty = Math.min(1, index / 90)
     sidewalkRow()
+    road(10, {
+      speed: 2.3 + difficulty * 2,
+      gap: [4 - difficulty * 1.2, 8 - difficulty * 2.4],
+      kinds: ['car', 'car', 'car', 'truck', 'pickup'],
+      pickupSize: Math.min(3, Math.floor(index / 22)),
+      causeName: 'lanes',
+    })
+  }
+
+  function highway(difficulty, kinds, pickupSize) {
+    road(irand(4, 6), tuned({
+      speed: 3.8 + difficulty * 1.6,
+      gap: [3.8 - difficulty * 0.6, 8 - difficulty * 2],
+      kinds,
+      pickupSize,
+      causeName: 'highway',
+    }))
+  }
+
+  /** Daily challenges that repeat one kind of block. */
+  function generateOnly(kind, index) {
+    const difficulty = Math.min(1, index / 55)
+    const kinds = ['car', 'car', 'truck', 'pickup']
+    if (kind === 'highway') {
+      if (chance(0.5)) sidewalkRow()
+      else gapRow()
+      highway(difficulty, kinds, 1)
+    } else if (kind === 'lot') {
+      parkingLot(difficulty)
+    } else {
+      const options = tuned({
+        speed: 2.4 + difficulty * 1.6,
+        gap: [3.2 - difficulty * 0.8, 6.8 - difficulty * 1.8],
+        kinds,
+        pickupSize: 1,
+        causeName: 'stroad',
+      })
+      begButtonRoad(options, difficulty)
+    }
   }
 
   function generateEndless(index) {
-    const roll = Math.random()
+    const roll = dice.random()
     const difficulty = Math.min(1, index / 55)
     // Every couple of blocks, the trucks get a little bigger.
     const pickupSize = Math.min(3, Math.floor(index / 22))
     const big = Array(1 + pickupSize).fill('pickup')
-    const curb = () => (Math.random() < 0.5 ? sidewalkRow() : gapRow())
+    const curb = () => (chance(0.5) ? sidewalkRow() : gapRow())
     if (index > 18 && roll < 0.12) {
       curb()
-      road(irand(4, 6), tuned({
-        speed: 3.8 + difficulty * 1.6,
-        gap: [3.8 - difficulty * 0.6, 8 - difficulty * 2],
-        kinds: ['car', 'car', 'truck', ...big],
-        pickupSize,
-        causeName: 'highway',
-      }))
+      highway(difficulty, ['car', 'car', 'truck', ...big], pickupSize)
     } else if (roll < 0.28) {
       parkingLot(difficulty)
     } else if (index > 8 && roll < 0.5) {
@@ -239,7 +288,7 @@ export function createEndlessGame(canvas, { challenge = null, timeLimit = null }
         pickupSize,
         causeName: 'stroad',
       })
-      if (Math.random() < 0.5) {
+      if (chance(0.5)) {
         begButtonRoad(options, difficulty)
       } else {
         curb()
@@ -278,6 +327,7 @@ export function createEndlessGame(canvas, { challenge = null, timeLimit = null }
       const index = rows.length
       if (index < 3) grassRow()
       else if (lanesMode) generateLanesChallenge(index)
+      else if (rules.only) generateOnly(rules.only, index)
       else generateEndless(index)
     }
   }
@@ -304,7 +354,10 @@ export function createEndlessGame(canvas, { challenge = null, timeLimit = null }
     }))
     const mesh = createRowMesh({ index, z: 0, cells, side: row.side, lines: row.lines })
     mesh.position.z = -index
-    if (row.traffic) stage.addTraffic(row.traffic, 0, mesh)
+    if (row.traffic) {
+      skipLane(row.traffic, clock - (row.hiddenAt ?? 0))
+      stage.addTraffic(row.traffic, 0, mesh)
+    }
     const crossing = crossings.find((item) => item.row === index)
     if (crossing) {
       crossing.mesh = createSignalMesh()
@@ -317,6 +370,7 @@ export function createEndlessGame(canvas, { challenge = null, timeLimit = null }
 
   function hideRow(index) {
     const mesh = visible.get(index)
+    if (rows[index]) rows[index].hiddenAt = clock
     stage.scene.remove(mesh)
     mesh.geometry.dispose()
     visible.delete(index)
@@ -342,7 +396,9 @@ export function createEndlessGame(canvas, { challenge = null, timeLimit = null }
         return false
       }
       if (!flow.shown && flow.fromRow <= last) {
+        updateFlow(flow, clock)
         stage.addTraffic(flow, 0)
+        stage.syncFlow(flow)
         flow.shown = true
       }
       return true
@@ -373,7 +429,6 @@ export function createEndlessGame(canvas, { challenge = null, timeLimit = null }
     crossing.time -= dt
     if (crossing.time > 0) return
     if (crossing.state === 'wait') {
-      crossing.runner = irand(crossing.row + 1, crossing.end)
       stopTraffic(crossing, true)
       setSignal(crossing, 'clear', CLEARANCE)
     } else if (crossing.state === 'clear') {
@@ -389,6 +444,7 @@ export function createEndlessGame(canvas, { challenge = null, timeLimit = null }
   function pressButton(col, row) {
     const crossing = crossings.find((item) => item.row === row && item.post === col)
     if (crossing?.state !== 'idle') return false
+    crossing.asked = true
     setSignal(crossing, 'wait', crossing.wait)
     sfx.button()
     return true
@@ -404,8 +460,23 @@ export function createEndlessGame(canvas, { challenge = null, timeLimit = null }
     return { state: state === 'clear' ? 'wait' : state, seconds: Math.ceil(state === 'wait' ? time + CLEARANCE : time) }
   }
 
+  /** How far along a daily challenge is, in whatever it counts. */
+  function progress() {
+    if (!rules.goal) return null
+    const { kind, count } = rules.goal
+    const done = { ...counts, feet: score * 20 }[kind]
+    return { kind, count, done: Math.min(count, done) }
+  }
+
+  function win() {
+    won = true
+    gameOver = true
+    stage.burst(hopper.x, 0.4, -hopper.y, '#F5CB55', { count: 18, speed: 3, size: 0.14 })
+    sfx.win()
+  }
+
   function hud() {
-    return { score, distance: score * 20, started, gameOver, won, cause, timeLeft, headline, signal: signalHud(), stats: { ...stats } }
+    return { score: lanesMode ? counts.lanes : score, roads: counts.roads, progress: progress(), distance: score * 20, started, gameOver, won, cause, timeLeft, headline, signal: signalHud(), stats: { ...stats } }
   }
 
   function end(reason, pose, vehicle) {
@@ -427,19 +498,23 @@ export function createEndlessGame(canvas, { challenge = null, timeLimit = null }
       seenGaps.add(hopper.row)
       stats.sidewalkGaps += 1
     }
-    if (hopper.row <= maxRow) return
+    if (hopper.row > maxRow) advance(landed)
+    const goal = progress()
+    if (goal && goal.done >= goal.count) win()
+  }
+
+  function advance(landed) {
     maxRow = hopper.row
     score = maxRow - START.row
     // A road only counts once you have made it all the way across.
     const crossed = landed.lanes ? 0 : (rows[hopper.row - 1]?.lanes ?? 0)
     stats.maxLanesCrossed = Math.max(stats.maxLanesCrossed, crossed)
     if (crossed >= 4) stats.trafficSections += 1
-    if (lanesMode && crossed >= 10) {
-      won = true
-      gameOver = true
-      stage.burst(hopper.x, 0.4, -hopper.y, '#F5CB55', { count: 18, speed: 3, size: 0.14 })
-      sfx.win()
-    }
+    if (crossed && rows[hopper.row - 1].cause === 'highway') counts.highways += 1
+    if (landed.lotEnd) counts.lots += 1
+    if (crossings.some((item) => item.end === hopper.row - 1 && item.asked)) counts.crossings += 1
+    if (landed.lanes) counts.lanes += 1
+    if (crossed) counts.roads += 1
   }
 
   const hopper = createHopper({
@@ -457,6 +532,8 @@ export function createEndlessGame(canvas, { challenge = null, timeLimit = null }
     flows.forEach(hideFlow)
     flows = []
     crossings = []
+    dice = diceFor(seed)('streets')
+    clock = 0
     headline = null
     rows = []
     started = false
@@ -468,6 +545,7 @@ export function createEndlessGame(canvas, { challenge = null, timeLimit = null }
     cause = 'default'
     stats = { sidewalkGaps: 0, trafficSections: 0, maxLanesCrossed: 0 }
     seenGaps = new Set()
+    counts = { highways: 0, lots: 0, crossings: 0, lanes: 0, roads: 0 }
     timeLeft = timeLimit
     generateUntil(24)
     hopper.reset(START.col, START.row)
@@ -490,13 +568,13 @@ export function createEndlessGame(canvas, { challenge = null, timeLimit = null }
     if (timeLeft != null) {
       timeLeft = Math.max(0, timeLeft - dt)
       if (timeLeft <= 0) {
-        end('lanes', 'fall')
+        end('late', 'fall')
         return
       }
     }
     // Waiting for a walk signal is slow enough without the camera hurrying you.
     const waiting = crossings.some((item) => item.row === hopper.row && item.state !== 'idle')
-    const creep = lanesMode ? 0.25 : 0.4 + Math.min(0.4, maxRow / 175)
+    const creep = lanesMode ? 0.25 : (0.4 + Math.min(0.4, maxRow / 175)) * (rules.hurry ?? 1)
     cameraRow += dt * creep * (waiting ? 0.5 : 1)
     if (cameraRow < maxRow) cameraRow += (maxRow - cameraRow) * Math.min(1, dt * 4.5)
     const row = rows[Math.round(hopper.y)]
@@ -515,7 +593,8 @@ export function createEndlessGame(canvas, { challenge = null, timeLimit = null }
     return a + (b - a) * Math.max(hopper.x % 1, hopper.y % 1)
   }
 
-  function step(dt) {
+  function updateTraffic(dt) {
+    clock += dt
     crossings.forEach((crossing) => updateCrossing(crossing, dt))
     flows.forEach((flow) => {
       if (!flow.shown) return
@@ -528,6 +607,15 @@ export function createEndlessGame(canvas, { challenge = null, timeLimit = null }
       updateLane(traffic, dt)
       stage.syncTraffic(traffic)
     })
+  }
+
+  function step(dt) {
+    // A fixed run starts from the same moment, however long you read the rules.
+    if (started || seed == null || preview) updateTraffic(dt)
+    if (touring) {
+      cameraRow += dt * TOUR_SPEED
+      if (cameraRow > TOUR_ROWS) reset()
+    }
     if (!gameOver) updatePlay(dt)
     syncWorld()
     stage.focus.z = -(cameraRow + stage.view.rows * 0.2)

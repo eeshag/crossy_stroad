@@ -1,19 +1,13 @@
+import { looseDice } from '../lib/dice.js'
 import { CAR_COLORS, SIDE, vehicleWidth } from './models.js'
 
 const LONGEST = 3
 const BUMPER_GAP = 0.45
 const TURN_RADIUS = 0.6
 
-export function rand(min, max) {
-  return min + Math.random() * (max - min)
-}
-
-export function pick(list) {
-  return list[Math.floor(Math.random() * list.length)]
-}
-
 /** Vehicles nose to tail around a loop, each remembering its usual headway. */
-function fillLoop({ minimum, gap, kinds, dir, pickupSize = 0 }) {
+function fillLoop({ minimum, gap, kinds, dir, pickupSize = 0, dice }) {
+  const { pick, rand } = dice
   const vehicles = []
   let cursor = 0
   while (cursor < minimum) {
@@ -39,10 +33,10 @@ function fillLoop({ minimum, gap, kinds, dir, pickupSize = 0 }) {
  * the lane loops well outside the visible area. Vehicle x is its centre, in
  * tiles. Set lane.stopAt to hold traffic at a stop line, or null to release it.
  */
-export function createLane({ cols, speed, dir, gap, kinds, pickupSize }) {
+export function createLane({ cols, speed, dir, gap, kinds, pickupSize, dice = looseDice }) {
   const start = -SIDE - LONGEST
-  const { vehicles, loop } = fillLoop({ minimum: cols + (SIDE + LONGEST) * 2, gap, kinds, dir, pickupSize })
-  const shift = rand(0, loop)
+  const { vehicles, loop } = fillLoop({ minimum: cols + (SIDE + LONGEST) * 2, gap, kinds, dir, pickupSize, dice })
+  const shift = dice.rand(0, loop)
   vehicles.forEach((vehicle) => {
     vehicle.x = start + ((vehicle.at + shift) % loop)
   })
@@ -75,6 +69,14 @@ export function updateLane(lane, dt) {
   })
 }
 
+/** Move a lane nobody was watching to where it would be by now. */
+export function skipLane(lane, seconds) {
+  const { dir, speed, start, loop } = lane
+  lane.vehicles.forEach((vehicle) => {
+    vehicle.x = start + ((((vehicle.x - start + dir * speed * seconds) % loop) + loop) % loop)
+  })
+}
+
 /** The vehicle touching x, if any. */
 export function laneHits(lane, x) {
   return lane.vehicles.find((vehicle) => Math.abs(vehicle.x - x) < vehicle.w / 2 + 0.16)
@@ -84,14 +86,14 @@ export function laneHits(lane, x) {
  * Cars that turn right off one road, drive up a side street, and turn right
  * onto the next road. They share one looping path, so they never collide.
  */
-export function createTurningFlow({ cols, fromRow, toRow, col, speed, gap, kinds, pickupSize }) {
+export function createTurningFlow({ cols, fromRow, toRow, col, speed, gap, kinds, pickupSize, dice = looseDice }) {
   const edge = cols + SIDE + LONGEST
   const straight = edge - col - TURN_RADIUS
   const arc = (Math.PI / 2) * TURN_RADIUS
   const street = toRow - fromRow - TURN_RADIUS * 2
   const length = straight * 2 + arc * 2 + street
-  const { vehicles, loop } = fillLoop({ minimum: length, gap, kinds, dir: 1, pickupSize })
-  const shift = rand(0, loop)
+  const { vehicles, loop } = fillLoop({ minimum: length, gap, kinds, dir: 1, pickupSize, dice })
+  const shift = dice.rand(0, loop)
   const flow = { vehicles, speed, loop, fromRow, toRow, col, straight, arc, street, edge }
   vehicles.forEach((vehicle) => {
     vehicle.s = (vehicle.at + shift) % loop

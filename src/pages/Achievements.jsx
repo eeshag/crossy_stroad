@@ -1,32 +1,50 @@
-import { ACHIEVEMENTS, achievementProgress, isAchievementUnlocked } from '../data/achievements.js'
+import { Link } from 'react-router-dom'
+import RoadSign from '../components/RoadSign.jsx'
+import StreetLife from '../components/StreetLife.jsx'
 import { useGame } from '../context/GameContext.jsx'
+import { ACHIEVEMENTS, achievementProgress, isAchievementUnlocked } from '../data/achievements.js'
+import { sfx } from '../lib/audio.js'
 
+/** One road sign for each achievement, on the grass beside a road. */
 export default function Achievements() {
   const { state } = useGame()
+  const earned = ACHIEVEMENTS.filter((achievement) => isAchievementUnlocked(state, achievement)).length
 
   return (
-    <div className="page">
-      <p className="eyebrow">Local unlocks</p>
-      <h1>Achievements</h1>
-      <p className="lede">Progress stays on this device. Locked cards still show how close you are.</p>
-      <div className="achieve-grid">
+    <div className="signs">
+      <header className="daily-sign">
+        <h1>Achievements</h1>
+        <p>
+          {earned === ACHIEVEMENTS.length
+            ? 'Every sign is up. Drivers have not noticed.'
+            : `${earned} of ${ACHIEVEMENTS.length} signs are up. The town had no money for sidewalks.`}
+        </p>
+      </header>
+
+      <ul className="sign-row">
         {ACHIEVEMENTS.map((achievement) => {
+          const { id, name, description, sign, icon, goal, unit, to } = achievement
+          const done = isAchievementUnlocked(state, achievement)
           const progress = achievementProgress(state, achievement)
-          const unlocked = isAchievementUnlocked(state, achievement)
           return (
-            <article key={achievement.id} className={`achieve-card ${unlocked ? 'unlocked' : 'locked'}`}>
-              <p className="eyebrow">{unlocked ? 'Unlocked' : 'Locked'}</p>
-              <h2>{achievement.name}</h2>
-              <p>{achievement.description}</p>
-              <div className="meter">
-                <span style={{ width: `${(progress / achievement.goal) * 100}%` }} />
-              </div>
-              <p className="meta">
-                {progress} / {achievement.goal}
-              </p>
-            </article>
+            <li key={id}>
+              <Link to={to} className={done ? 'sign-post is-up' : 'sign-post'} onClick={() => sfx.click()}>
+                <RoadSign sign={sign} icon={icon} earned={done} />
+                <span className="sign-board">
+                  <strong>{name}</strong>
+                  <span>{description}</span>
+                  <em>{done ? 'Done' : goal === 1 ? 'Not yet' : `${progress.toLocaleString()} of ${goal.toLocaleString()}${unit ? ` ${unit}` : ''}`}</em>
+                  <i style={{ width: `${done ? 100 : (progress / goal) * 100}%` }} />
+                </span>
+              </Link>
+            </li>
           )
         })}
+      </ul>
+
+      <div className="station-street">
+        <div className="road-strip" />
+        <StreetLife />
       </div>
     </div>
   )

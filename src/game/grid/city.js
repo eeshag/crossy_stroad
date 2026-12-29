@@ -1,4 +1,5 @@
 import { hash } from '../models.js'
+import { STORE_IDS } from './stores.js'
 
 /**
  * An endless grid of city blocks. Each repeating cell is PERIOD tiles square:
@@ -46,8 +47,13 @@ export const DOOR = { ix: 5, iy: 7 }
 
 // Each block type fills a 10 by 10 interior. ix runs east, iy runs north.
 const BLOCKS = {
-  bigBox(ix, iy, roll, gap) {
-    if (iy >= 8) return solid('sidewalk', ix === DOOR.ix ? 'mart' : 'shop')
+  bigBox(ix, iy, roll, gap, store) {
+    if (iy >= 8) {
+      const surface = store === 'park' ? 'grass' : 'sidewalk'
+      if (ix === 0 || ix === 9) return solid(surface, 'bush')
+      // One cell holds the whole building; see stores.js.
+      return ix === DOOR.ix && iy === 8 ? { ...solid(surface), store } : solid(surface)
+    }
     return lotCell(ix, iy, roll, gap)
   },
   overflowParking(ix, iy, roll, gap) {
@@ -55,7 +61,7 @@ const BLOCKS = {
     return lotCell(ix, iy, roll, gap)
   },
   stripMall(ix, iy, roll) {
-    if (iy === 4) return ix === 8 ? { surface: 'sidewalk' } : solid('sidewalk', roll < 0.3 ? 'mart' : 'shop')
+    if (iy === 4) return ix === 8 ? { surface: 'sidewalk' } : solid('sidewalk', 'shop')
     if (iy > 4) return roll < 0.3 ? solid('grass', 'bush') : grass
     return iy !== 1 && roll < 0.55 ? solid('parking', 'parked') : parking
   },
@@ -81,7 +87,8 @@ function blockType(roll) {
   return 'park'
 }
 
-export function createCity(seed) {
+/** `chain` turns every store into a mart; `buttons` puts one at every corner. */
+export function createCity(seed, { chain = false, buttons = false } = {}) {
   function cellAt(x, y) {
     const mx = wrap(x)
     const my = wrap(y)
@@ -108,17 +115,22 @@ export function createCity(seed) {
     }
     // Every row of parked cars has one gap to squeeze through.
     const gap = 2 + Math.floor(noise(bx * 3 + Math.floor(iy / 2), by, 3, seed) * 6)
-    return BLOCKS[type](ix, iy, noise(x, y, 2, seed), gap)
+    return BLOCKS[type](ix, iy, noise(x, y, 2, seed), gap, storeAt(bx, by))
   }
 
   function typeAt(bx, by) {
     return blockType(noise(bx, by, 1, seed))
   }
 
-  /** Some intersections only show a walk signal if you ask for one. */
-  function hasButton(bx, by) {
-    return noise(bx, by, 9, seed) < 0.45
+  /** Which store a bigBox block has. */
+  function storeAt(bx, by) {
+    return chain ? 'mart' : STORE_IDS[Math.floor(noise(bx, by, 11, seed) * STORE_IDS.length)]
   }
 
-  return { cellAt, typeAt, hasButton }
+  /** Some intersections only show a walk signal if you ask for one. */
+  function hasButton(bx, by) {
+    return buttons || noise(bx, by, 9, seed) < 0.45
+  }
+
+  return { cellAt, typeAt, storeAt, hasButton }
 }

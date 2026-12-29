@@ -20,7 +20,7 @@ export const CONCEPTS = [
     meaning:
       'Sprawl is low-density growth that spreads houses, shops, and offices across a wide area, usually along highways and arterials.',
     inGame:
-      'Endless Stroad keeps generating more lawns, lots, and wide roads. Get Somewhere maps stretch a 0.4-mile crow-flies trip into a long walk.',
+      'Endless Stroad keeps generating more lawns, lots, and wide roads. Errand Run puts one store at the far end of every parking lot.',
     why: 'Sprawl burns land, lengthens trips, and makes frequent transit hard to run. Distance itself becomes the obstacle.',
   },
   {
@@ -44,7 +44,7 @@ export const CONCEPTS = [
     meaning:
       'Parking minimums are rules that force builders to provide a set number of car spaces for every home, shop, or office.',
     inGame:
-      'Strip malls sit behind huge lots. Parking Lot Purgatory makes you cross painted stalls, parked cars, and circulating drivers just to reach a door.',
+      'Strip malls sit behind huge lots. Parking Lot Purgatory makes you get past circling drivers and cars backing out just to reach a door.',
     why: 'Required parking eats land, raises building costs, and pushes destinations farther from the sidewalk.',
   },
   {
@@ -68,7 +68,7 @@ export const CONCEPTS = [
     meaning:
       'Frequency is how often a bus or train comes. A route that runs once an hour is a different tool from one that comes every ten minutes.',
     inGame:
-      'Bus stops exist, but the bus is infrequent. The Last Bus blocks the walking route, so the trip depends on waiting for service.',
+      'In Take the Bus, missing the 7:50 by one minute costs you 40. The Last Bus blocks the walking route, so you have to wait for service.',
     why: 'People use transit they can count on. Rare service turns a simple trip into a gamble with the clock.',
   },
   {
@@ -92,7 +92,7 @@ export const CONCEPTS = [
     meaning:
       'A walkable place lets people reach daily needs on foot: short distances, safe crossings, shade, and streets that feel comfortable.',
     inGame:
-      'Walkable Utopia is the contrast level: connected sidewalks, a real crossing, and a destination that is actually nearby.',
+      'Walkable Utopia is the contrast level: five errands, a tram, and a park on the same few streets, with cars that stop for you.',
     why: 'Walkability supports health, local shops, and independence. It is a design outcome, not a personality trait.',
   },
   {
