@@ -36,6 +36,8 @@ export default function App() {
             <Route path="/achievements" element={<Achievements />} />
             <Route path="/leaderboard" element={<Leaderboard />} />
             <Route path="/concepts" element={<Concepts />} />
+            {/* Any address that is not a page. */}
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>
       </Suspense>
