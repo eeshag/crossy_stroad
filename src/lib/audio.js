@@ -63,6 +63,16 @@ export const sfx = {
     tone({ freq: 660, duration: 0.08, gain: 0.04 })
     setTimeout(() => tone({ freq: 880, duration: 0.14, gain: 0.04 }), 90)
   },
+  button() {
+    tone({ freq: 880, duration: 0.05, gain: 0.04 })
+  },
+  walk() {
+    ;[0, 160, 320].forEach((delay) => setTimeout(() => tone({ freq: 1175, duration: 0.07, type: 'triangle', gain: 0.05 }), delay))
+  },
+  honk() {
+    tone({ freq: 311, duration: 0.28, type: 'sawtooth', gain: 0.03 })
+    tone({ freq: 392, duration: 0.28, type: 'sawtooth', gain: 0.03 })
+  },
   bus() {
     tone({ freq: 220, duration: 0.12, type: 'triangle', gain: 0.04 })
     setTimeout(() => tone({ freq: 196, duration: 0.16, type: 'triangle', gain: 0.04 }), 120)

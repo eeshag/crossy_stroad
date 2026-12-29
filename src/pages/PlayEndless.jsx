@@ -42,6 +42,14 @@ function EndlessOverlay({ hud, reset, lanes, highScore, onFinish }) {
         )}
       </div>
 
+      {hud?.signal && (
+        <div className={`signal-chip is-${hud.signal.state}`} role="status">
+          {hud.signal.state === 'idle' && 'Bump the yellow box to request permission to cross'}
+          {hud.signal.state === 'wait' && `WAIT ${hud.signal.seconds}`}
+          {hud.signal.state === 'walk' && `WALK ${hud.signal.seconds}`}
+        </div>
+      )}
+
       {!hud?.started && !hud?.gameOver && (
         <div className="game-banner">
           <p>{lanes ? 'Cross the widening stroad before time runs out.' : 'Press W, ↑, or tap to start hopping. Do not stand still for long.'}</p>
@@ -55,6 +63,12 @@ function EndlessOverlay({ hud, reset, lanes, highScore, onFinish }) {
           <p>
             Score {hud.score} · {hud.distance} ft
           </p>
+          {!hud.won && hud.headline && (
+            <div className="headline">
+              <span>The Suburban Times</span>
+              <strong>{hud.headline}</strong>
+            </div>
+          )}
           {!hud.won && (
             <p className="explain">
               <strong>{ending.concept}.</strong> {ending.explanation}

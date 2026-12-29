@@ -9,6 +9,12 @@ const MODES = [
     text: 'Move with WASD, arrows, or swipes. Score comes from forward progress. Traffic speeds up, lanes multiply, and sidewalks vanish.',
   },
   {
+    to: '/play/errands',
+    title: 'Errand Run',
+    kicker: 'New: city grid',
+    text: 'Walk any direction through endless blocks and four-way intersections. Finish errands before the clock runs out. Each one is farther away.',
+  },
+  {
     to: '/somewhere',
     title: 'Get Somewhere',
     kicker: 'Destination runs',
@@ -27,7 +33,7 @@ export default function Modes() {
     <div className="page">
       <p className="eyebrow">Choose a route</p>
       <h1>Game Modes</h1>
-      <p className="lede">Three ways to lose a fight with a curb cut that never got built.</p>
+      <p className="lede">Four ways to lose a fight with a curb cut that never got built.</p>
       <div className="mode-grid stacked">
         {MODES.map((mode) => (
           <Link key={mode.to} to={mode.to} className="mode-card large" onClick={() => sfx.click()}>

@@ -29,6 +29,16 @@ function geometryForParticle(color) {
   return particleGeometry.get(color)
 }
 
+/**
+ * Direction on screen of a ground vector, in degrees clockwise from up.
+ * dx is east and dy is north (away from the camera).
+ */
+export function screenAngle(dx, dy) {
+  const right = dx * Math.cos(YAW) + dy * Math.sin(YAW)
+  const up = (dy * Math.cos(YAW) - dx * Math.sin(YAW)) * Math.sin(PITCH)
+  return (Math.atan2(right, up) * 180) / Math.PI
+}
+
 /** Shared 3D view: renderer, tilted camera, sun, player model, and effects. */
 export function createStage(canvas, { minHeight = 12, minWidth = 9.5, maxWidth = 25 } = {}) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
@@ -103,6 +113,14 @@ export function createStage(canvas, { minHeight = 12, minWidth = 9.5, maxWidth =
     syncTraffic(lane) {
       lane.vehicles.forEach((vehicle) => {
         vehicle.mesh.position.x = vehicle.x
+      })
+    },
+
+    /** Turning vehicles move in two directions, so they set their own pose. */
+    syncFlow(flow) {
+      flow.vehicles.forEach(({ mesh, x, y, heading }) => {
+        mesh.position.set(x, -0.1, -y)
+        mesh.rotation.y = heading
       })
     },
 

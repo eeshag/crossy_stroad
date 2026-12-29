@@ -3,6 +3,7 @@ const KEY = 'crossy-stroad-v1'
 export const DEFAULT_STATE = {
   settings: { audio: true },
   endless: { highScore: 0, bestDistance: 0 },
+  errands: { best: 0 },
   stats: {
     gamesPlayed: 0,
     totalDistance: 0,

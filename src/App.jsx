@@ -12,6 +12,7 @@ import Modes from './pages/Modes.jsx'
 
 // The 3D engine is large, so only load it on pages that draw something.
 const PlayChallenge = lazy(() => import('./pages/PlayChallenge.jsx'))
+const PlayErrands = lazy(() => import('./pages/PlayErrands.jsx'))
 const PlayEndless = lazy(() => import('./pages/PlayEndless.jsx'))
 const PlaySomewhere = lazy(() => import('./pages/PlaySomewhere.jsx'))
 
@@ -23,6 +24,7 @@ export default function App() {
           <Route element={<Layout />}>
             <Route path="/" element={<Home />} />
             <Route path="/play" element={<PlayEndless />} />
+            <Route path="/play/errands" element={<PlayErrands />} />
             <Route path="/play/lanes" element={<PlayEndless challenge="lanes" />} />
             <Route path="/modes" element={<Modes />} />
             <Route path="/somewhere" element={<GetSomewhere />} />

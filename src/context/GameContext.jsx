@@ -86,6 +86,25 @@ export function GameProvider({ children }) {
     })
   }, [update])
 
+  const recordErrands = useCallback((result) => {
+    update((draft) => {
+      draft.stats.gamesPlayed += 1
+      draft.stats.totalDistance += result.distance ?? 0
+      draft.errands.best = Math.max(draft.errands.best, result.score ?? 0)
+      draft.stats.recentScores = [
+        {
+          mode: 'Errand Run',
+          score: result.score ?? 0,
+          distance: result.distance ?? 0,
+          date: new Date().toISOString(),
+          label: 'Errands finished',
+        },
+        ...draft.stats.recentScores,
+      ].slice(0, 12)
+      return draft
+    })
+  }, [update])
+
   const recordSomewhere = useCallback((scenario, result) => {
     update((draft) => {
       draft.stats.gamesPlayed += 1
@@ -165,11 +184,12 @@ export function GameProvider({ children }) {
       toasts,
       setAudio,
       recordEndless,
+      recordErrands,
       recordSomewhere,
       recordChallenge,
       dismissToast,
     }),
-    [state, toasts, setAudio, recordEndless, recordSomewhere, recordChallenge, dismissToast],
+    [state, toasts, setAudio, recordEndless, recordErrands, recordSomewhere, recordChallenge, dismissToast],
   )
 
   return <GameContext.Provider value={value}>{children}</GameContext.Provider>

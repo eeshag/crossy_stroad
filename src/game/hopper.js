@@ -53,7 +53,7 @@ export function createHopper({ canStand, onLand, onHop, onBump, deltas }) {
     if (!canStand(toCol, toRow)) {
       if (!repeat) {
         bump = { delta, t: 0 }
-        onBump?.()
+        onBump?.(toCol, toRow)
       }
       return
     }

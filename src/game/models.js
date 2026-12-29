@@ -12,9 +12,13 @@ export function hash(n) {
   return x - Math.floor(x)
 }
 
-export function vehicleWidth(kind) {
-  return VEHICLE_WIDTH[kind]
+/** Pickups come in sizes 0 to 3, because they keep getting bigger. */
+export function vehicleWidth(kind, size = 0) {
+  return kind === 'pickup' ? 1.7 + size * 0.3 : VEHICLE_WIDTH[kind]
 }
+
+/** Length of a parked car, which is squashed to fit its space. */
+export const COMPACT = 0.87
 
 function wheels(part, w) {
   const x = w / 2 - 0.3
@@ -62,15 +66,44 @@ function busPart(color) {
   return part
 }
 
-const vehicleParts = { car: carPart, truck: truckPart, bus: busPart }
+function pickupPart(color, size) {
+  const w = vehicleWidth('pickup', size)
+  const lift = 0.16 + size * 0.1
+  const body = 0.34 + size * 0.17
+  const cab = 0.26 + size * 0.07
+  const front = w / 2
+  const top = lift + body
+  const part = []
+  ;[-1, 1].forEach((end) => part.push([end * (front - 0.36), 0, 0, 0.36 + size * 0.05, lift + 0.16, 0.78, '#20242E']))
+  part.push(
+    [0, lift, 0, w, body, 0.72, color],
+    [0.02, top, 0, w * 0.34, cab, 0.66, P.glass],
+    [0.02, top + cab, 0, w * 0.32, 0.06, 0.68, color],
+    // Bed walls and a very dark, very empty bed.
+    [-w * 0.33, top, 0, w * 0.28, 0.02, 0.56, '#2A2E38'],
+    [-w * 0.33, top, 0.32, w * 0.32, 0.1, 0.07, color],
+    [-w * 0.33, top, -0.32, w * 0.32, 0.1, 0.07, color],
+    // The grille grows with the truck.
+    [front, lift + 0.06, 0, 0.05, body - 0.12, 0.46, '#C9CDD6'],
+    [front, lift + body * 0.6, 0.29, 0.05, 0.1, 0.1, '#FFF6C9'],
+    [front, lift + body * 0.6, -0.29, 0.05, 0.1, 0.1, '#FFF6C9'],
+    [front + 0.02, lift - 0.04, 0, 0.1, 0.12, 0.74, '#9AA0AD'],
+    [-front, lift + body * 0.5, 0.28, 0.04, 0.14, 0.1, '#B3262E'],
+    [-front, lift + body * 0.5, -0.28, 0.04, 0.14, 0.1, '#B3262E'],
+  )
+  return part
+}
+
+const vehicleParts = { car: carPart, truck: truckPart, bus: busPart, pickup: pickupPart }
 const vehicleGeometry = new Map()
 
-export function createVehicleMesh({ kind, color, dir }) {
-  const key = `${kind}${color}`
-  if (!vehicleGeometry.has(key)) vehicleGeometry.set(key, buildGeometry(vehicleParts[kind](color)))
+export function createVehicleMesh({ kind, color, dir, size = 0, compact = false }) {
+  const key = `${kind}${size}${color}`
+  if (!vehicleGeometry.has(key)) vehicleGeometry.set(key, buildGeometry(vehicleParts[kind](color, size)))
   const mesh = new Mesh(vehicleGeometry.get(key), voxelMaterial)
   mesh.castShadow = true
   if (dir < 0) mesh.rotation.y = Math.PI
+  if (compact) mesh.scale.x = 0.62
   return mesh
 }
 
@@ -168,6 +201,50 @@ function signPart(text) {
   ]
 }
 
+function begButtonPart() {
+  return [
+    [0, 0, 0, 0.1, 1.05, 0.1, '#4A5060'],
+    [0, 0.3, 0.09, 0.24, 0.3, 0.1, P.yellow],
+    [0, 0.38, 0.15, 0.1, 0.1, 0.04, P.red],
+    [0, 0.98, 0, 0.5, 0.46, 0.2, '#20242E'],
+  ]
+}
+
+function trafficLightPart() {
+  return [
+    [0, 0, 0, 0.1, 0.9, 0.1, '#4A5060'],
+    [0, 0.8, 0, 0.26, 0.66, 0.2, '#20242E'],
+    [0, 1.25, 0.11, 0.15, 0.15, 0.02, '#FF4B3E'],
+    [0, 1.05, 0.11, 0.15, 0.15, 0.02, '#4A4326'],
+    [0, 0.85, 0.11, 0.15, 0.15, 0.02, '#23402B'],
+  ]
+}
+
+const SIGNAL_FACES = {
+  hand: ['01010', '01111', '11111', '01110'],
+  walk: ['00100', '01110', '00100', '01010'],
+}
+const signalGeometry = new Map()
+
+/** The lit face of a crossing signal: idle and waiting show a hand. */
+export function signalFace(state) {
+  if (!signalGeometry.has(state)) {
+    const color = { idle: '#8A3A2E', wait: '#FF6A3D', walk: '#F4FFF6' }[state]
+    const part = []
+    SIGNAL_FACES[state === 'walk' ? 'walk' : 'hand'].forEach((line, r) => {
+      line.split('').forEach((bit, c) => {
+        if (bit === '1') part.push([(c - 2) * 0.08, 1.31 - r * 0.08, 0.11, 0.08, 0.08, 0.02, color])
+      })
+    })
+    signalGeometry.set(state, buildGeometry(part))
+  }
+  return signalGeometry.get(state)
+}
+
+export function createSignalMesh() {
+  return new Mesh(signalFace('idle'), voxelMaterial)
+}
+
 function fencePart() {
   return [
     [0, 0.14, 0, 1, 0.08, 0.06, '#D8C7A6'],
@@ -197,7 +274,7 @@ export function groundHeight(surface) {
   return GROUND[surface] ?? 0
 }
 
-const PROPS = {
+export const PROPS = {
   tree: treePart,
   bush: bushPart,
   rock: rockPart,
@@ -206,11 +283,18 @@ const PROPS = {
   mart: (seed) => shopPart(seed, true),
   fence: fencePart,
   parked: parkedCarPart,
+  begButton: begButtonPart,
+  trafficLight: trafficLightPart,
+  trafficPole: () => [
+    [0, 0, 0, 0.09, 1.1, 0.09, '#4A5060'],
+    [0, 0.95, 0, 0.2, 0.34, 0.2, '#20242E'],
+    [0, 1.29, 0, 0.24, 0.05, 0.24, P.yellow],
+  ],
   endSign: () => signPart('END'),
   busStop: () => signPart('BUS').map(([x, ...rest]) => [x - 0.3, ...rest]),
 }
 
-function groundColor(surface, index, outside) {
+export function groundColor(surface, index, outside) {
   const even = index % 2 === 0
   if (surface === 'grass') {
     if (outside) return even ? '#6A964E' : '#648F49'

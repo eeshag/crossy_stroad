@@ -27,6 +27,34 @@ export const GAME_OVERS = {
     explanation:
       'Highways slice neighborhoods apart. If the only way across is a distant interchange, walking stops being a real option.',
   },
+  signal: {
+    title: 'You had the light',
+    message: 'You asked permission, waited your turn, and crossed legally. One driver was in a hurry.',
+    concept: 'Beg buttons',
+    explanation:
+      'Push-to-walk buttons make people on foot request a few seconds of road. Cars get the green by default, and nothing physical stops one that ignores the red.',
+  },
+  turn: {
+    title: 'Right on red',
+    message: 'The driver was watching for cars. You are not a car.',
+    concept: 'Turning conflicts',
+    explanation:
+      'Drivers turning right look left for a gap in traffic, away from people walking. Wide, sweeping corners let them do it without slowing down.',
+  },
+  sidewalk: {
+    title: 'On the sidewalk',
+    message: 'You were on the sidewalk. So was the driveway.',
+    concept: 'Curb cuts',
+    explanation:
+      'Every parking lot entrance cuts through the sidewalk. Drivers pull across it while watching for a gap in traffic, so the one place set aside for walking is also a car lane.',
+  },
+  late: {
+    title: 'Ran out of time',
+    message: 'It would have been a four-minute drive. It is always a four-minute drive.',
+    concept: 'Time tax',
+    explanation:
+      'Long blocks, long lights, and far-apart destinations make ordinary errands take much longer on foot. The distance is a design choice.',
+  },
   parking: {
     title: 'Lost in the lot',
     message: 'The store was right there. The parking lot had other plans.',
