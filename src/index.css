@@ -182,7 +182,6 @@ h2 {
 
 .lede,
 .panel p,
-.mode-card p,
 .scenario-card p {
   color: #ddd6c8;
   line-height: 1.55;
@@ -222,7 +221,6 @@ h2 {
 
 .stat-strip,
 .panel-grid,
-.mode-grid,
 .achieve-grid,
 .scenario-list {
   display: grid;
@@ -236,7 +234,6 @@ h2 {
 
 .stat-strip article,
 .panel,
-.mode-card,
 .scenario-card,
 .achieve-card {
   background: var(--navy);
@@ -257,7 +254,6 @@ h2 {
 }
 
 .panel-grid,
-.mode-grid,
 .achieve-grid {
   grid-template-columns: repeat(3, 1fr);
 }
@@ -274,25 +270,18 @@ h2 {
   margin-bottom: 14px;
 }
 
-.mode-card,
 .scenario-card {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-.mode-card.large {
-  min-height: 220px;
-}
-
-.mode-card:hover,
 .scenario-card:hover {
   outline: 3px solid var(--yellow);
 }
 
 .daily-panel .btn,
-.scenario-card .btn,
-.mode-card .btn {
+.scenario-card .btn {
   margin-top: auto;
   align-self: flex-start;
 }
@@ -639,8 +628,7 @@ h2 {
 
 @media (max-width: 900px) {
   .panel-grid,
-  .mode-grid,
-  .achieve-grid,
+    .achieve-grid,
   .scenario-list,
   .stat-strip {
     grid-template-columns: 1fr;
@@ -1324,4 +1312,221 @@ h2 {
   .sound-btn {
     padding: 0 8px;
   }
+}
+
+/* Game modes: a four-way intersection, one mode on each corner. */
+.junction {
+  --road: 104px;
+  --line: #f5cb55;
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: var(--road);
+  height: calc(100svh - 65px);
+  min-height: 640px;
+  background:
+    linear-gradient(var(--line), var(--line)) 50% calc(50% - 3px) / 100% 2px no-repeat,
+    linear-gradient(var(--line), var(--line)) 50% calc(50% + 3px) / 100% 2px no-repeat,
+    linear-gradient(var(--line), var(--line)) calc(50% - 3px) 50% / 2px 100% no-repeat,
+    linear-gradient(var(--line), var(--line)) calc(50% + 3px) 50% / 2px 100% no-repeat,
+    #565c68;
+}
+
+/* The middle of the intersection, with a crosswalk on every side. */
+.junction::before {
+  --zebra: #f4f1e9 0 7px, #565c68 7px 14px;
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(var(--road) + 76px);
+  height: calc(var(--road) + 76px);
+  transform: translate(-50%, -50%);
+  background:
+    repeating-linear-gradient(90deg, var(--zebra)) 50% 0 / var(--road) 26px no-repeat,
+    repeating-linear-gradient(90deg, var(--zebra)) 50% 100% / var(--road) 26px no-repeat,
+    repeating-linear-gradient(var(--zebra)) 0 50% / 26px var(--road) no-repeat,
+    repeating-linear-gradient(var(--zebra)) 100% 50% / 26px var(--road) no-repeat,
+    #565c68;
+}
+
+.junction-sign {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 3;
+  margin: 0;
+  padding: 10px 18px;
+  transform: translate(-50%, -50%);
+  background: #0b6b45;
+  color: #fff;
+  border: 3px solid #fff;
+  outline: 3px solid #0b6b45;
+  font-family: Nunito, "Segoe UI", sans-serif;
+  font-size: 1.35rem;
+  font-weight: 800;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.corner {
+  position: relative;
+  z-index: 1;
+  overflow: hidden;
+  background: #84b95e;
+  border: 0 solid #d9d3c5;
+}
+
+/* Each block has a curb only where it meets the roads. */
+.corner-endless {
+  border-width: 0 10px 10px 0;
+  border-bottom-right-radius: 34px;
+}
+
+.corner-errand {
+  border-width: 0 0 10px 10px;
+  border-bottom-left-radius: 34px;
+}
+
+.corner-somewhere {
+  border-width: 10px 10px 0 0;
+  border-top-right-radius: 34px;
+}
+
+.corner-daily {
+  border-width: 10px 0 0 10px;
+  border-top-left-radius: 34px;
+}
+
+.corner img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 20%;
+}
+
+.corner:hover,
+.corner:focus-visible {
+  border-color: #f5cb55;
+  outline: none;
+}
+
+.corner-board {
+  position: absolute;
+  top: 20px;
+  left: 20px;
+  display: grid;
+  width: min(330px, calc(100% - 40px));
+  background: #14161c;
+  color: #fff;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.corner-errand .corner-board,
+.corner-daily .corner-board {
+  right: 20px;
+  left: auto;
+}
+
+.corner-somewhere .corner-board,
+.corner-daily .corner-board {
+  top: auto;
+  bottom: 20px;
+}
+
+.corner-board > :not(.corner-name) {
+  padding: 10px 14px 0;
+}
+
+.corner-board em:last-child {
+  padding-bottom: 12px;
+  color: #ffd23f;
+  font-style: normal;
+  font-weight: 800;
+}
+
+.corner-name {
+  padding: 14px;
+  background: #000;
+  color: #ffd23f;
+  font-family: "Press Start 2P", monospace;
+  font-size: 1.15rem;
+  font-weight: 400;
+  line-height: 1.1;
+}
+
+@media (max-width: 760px) {
+  .junction {
+    --road: 76px;
+    grid-template-columns: 1fr;
+    grid-template-rows: auto repeat(4, 250px);
+    height: auto;
+    gap: 0 0;
+    row-gap: var(--road);
+    padding-bottom: var(--road);
+    background: #565c68;
+  }
+
+  .junction::before {
+    display: none;
+  }
+
+  .junction-sign {
+    position: static;
+    justify-self: center;
+    margin-top: 24px;
+    margin-bottom: -20px;
+    transform: none;
+  }
+
+  .corner {
+    border-width: 8px 0;
+    border-radius: 0;
+  }
+
+  .corner .corner-board {
+    inset: auto 12px 38px;
+    width: auto;
+  }
+
+  /* Lane paint in the road above each block. */
+  .corner {
+    overflow: visible;
+  }
+
+  .corner:not(.corner-endless)::before {
+    content: '';
+    position: absolute;
+    top: -45px;
+    left: 0;
+    right: 0;
+    height: 6px;
+    border-block: 2px solid var(--line);
+  }
+}
+
+/* Narrow enough to leave the crosswalks on either side showing. */
+@media (min-width: 761px) {
+  .junction-sign {
+    top: calc(50% - 6px);
+    width: 98px;
+    padding: 5px 6px;
+    font-size: 1.2rem;
+    text-align: center;
+    white-space: normal;
+  }
+}
+
+/* Moving traffic, drawn over the roads and under the sign. */
+.street-life {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
