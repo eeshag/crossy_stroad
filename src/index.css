@@ -399,6 +399,36 @@ h2 {
   font-weight: 800;
 }
 
+/* What someone you bumped into has to say. */
+.talk-chip {
+  position: absolute;
+  top: 92px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(420px, calc(100% - 24px));
+  background: #14161c;
+  color: #fff;
+  pointer-events: none;
+}
+
+.talk-chip strong {
+  display: block;
+  padding: 12px 14px;
+  background: #000;
+  color: #ffd23f;
+  font-family: "Press Start 2P", monospace;
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+
+.talk-chip p {
+  margin: 0;
+  padding: 11px 14px 14px;
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
 .signal-chip {
   position: absolute;
   top: 96px;

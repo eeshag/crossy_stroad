@@ -142,6 +142,18 @@ export function createVehicleMesh({ kind, color, dir, size = 0, compact = false 
   return mesh
 }
 
+let bubbleGeometry = null
+
+/** Floats over the head of someone who has something to say. */
+export function createBubbleMesh() {
+  bubbleGeometry ??= buildGeometry([
+    [0, 1.02, 0, 0.62, 0.36, 0.1, P.offwhite],
+    [0, 0.93, 0, 0.12, 0.09, 0.1, P.offwhite],
+    ...[-0.18, 0, 0.18].map((x) => [x, 1.15, 0, 0.1, 0.1, 0.14, P.navy]),
+  ])
+  return new Mesh(bubbleGeometry, voxelMaterial)
+}
+
 /** The pedestrian faces away from the camera (-z) by default. */
 export function createPlayerMesh() {
   const mesh = new Mesh(
@@ -352,6 +364,8 @@ const benchPart = () => [
 ]
 
 const stallPart = (seed) => [
+  // Whoever is selling it.
+  ...personPart(CAR_COLORS[Math.floor(hash(seed + 6) * CAR_COLORS.length)]).map(([x, y, z, ...rest]) => [x, y, z - 0.38, ...rest]),
   [0, 0, 0, 0.86, 0.36, 0.5, '#A8703F'],
   ...[-0.26, 0, 0.26].map((x, i) => [x, 0.36, 0, 0.22, 0.1, 0.36, [P.red, P.yellow, P.treeLight][(i + Math.floor(hash(seed) * 3)) % 3]]),
   [-0.4, 0, -0.2, 0.06, 0.95, 0.06, P.offwhite],
@@ -379,6 +393,47 @@ const fountainPart = () => [
   [0, 0.92, -0.5, 0.14, 0.5, 0.14, '#D8F1FA'],
   [-0.5, 0.32, -0.5, 0.1, 0.55, 0.1, '#D8F1FA'],
   [0.5, 0.32, -0.5, 0.1, 0.55, 0.1, '#D8F1FA'],
+]
+
+const planterPart = (seed) => [
+  [0, 0, 0, 0.8, 0.24, 0.8, '#C9C2B2'],
+  [0, 0.24, 0, 0.66, 0.02, 0.66, P.trunk],
+  ...treePart(seed).map(([x, y, z, w, h, d, color]) => [x, y + 0.24, z, w * 0.9, h, d * 0.9, color]),
+]
+
+const POLE = 1.75
+const polePart = () => [
+  [0, 0, 0, 0.26, 0.1, 0.26, '#2F3A36'],
+  [0, 0, 0, 0.08, POLE, 0.08, '#2F3A36'],
+]
+
+/** Flags on a string, from this pole to another one six tiles east. */
+function buntingPart() {
+  const part = polePart()
+  const flags = 18
+  for (let i = 0; i < flags; i += 1) {
+    const t = (i + 0.5) / flags
+    const y = POLE - 0.08 - 1.6 * t * (1 - t)
+    const color = [P.red, P.offwhite, P.yellow, '#4A90D9', P.offwhite, P.purple][i % 6]
+    part.push([t * 6, y, 0, 6 / flags, 0.03, 0.03, '#4A5060'], [t * 6, y - 0.12, 0, 0.2, 0.12, 0.03, color], [t * 6, y - 0.2, 0, 0.1, 0.08, 0.03, color])
+  }
+  return part
+}
+
+const mailboxPart = () => [
+  [0.1, 0, 0.1, 0.42, 0.1, 0.36, '#2F3A36'],
+  [0.1, 0.1, 0.1, 0.46, 0.5, 0.4, P.roofAlt],
+  [0.1, 0.6, 0.1, 0.38, 0.1, 0.34, P.roofAlt],
+  [0.1, 0.46, 0.31, 0.3, 0.05, 0.02, P.navy],
+  [0.1, 0.24, 0.31, 0.22, 0.12, 0.02, P.offwhite],
+]
+
+const parcelsPart = () => [
+  [-0.14, 0, 0, 0.46, 0.3, 0.42, '#C99A62'],
+  [-0.14, 0.3, 0, 0.1, 0.01, 0.42, P.offwhite],
+  [0.26, 0, 0.1, 0.28, 0.2, 0.28, '#B98A54'],
+  [-0.1, 0.31, 0, 0.3, 0.2, 0.28, '#D8AE78'],
+  [-0.1, 0.51, 0, 0.08, 0.01, 0.28, P.red],
 ]
 
 const ducksPart = () =>
@@ -443,6 +498,11 @@ export const PROPS = {
   cafe: cafePart,
   fountain: fountainPart,
   ducks: ducksPart,
+  planter: planterPart,
+  pole: polePart,
+  bunting: buntingPart,
+  mailbox: mailboxPart,
+  parcels: parcelsPart,
   swing: swingPart,
   dog: dogPart,
   ...Object.fromEntries(['BREAD', 'BOOKS', 'HAIR', 'MAIL', 'FOOD'].map((name) => [`shop${name}`, (seed) => namedShopPart(name, seed)])),
@@ -512,6 +572,12 @@ export function createRowMesh({ index, z, cells, side, lines = {} }) {
       ;[-0.36, -0.12, 0.12, 0.36].forEach((dx) => part.push([col + dx, y, z, 0.13, 0.016, 0.8, P.offwhite]))
     }
     if (cell.surface === 'sidewalk') part.push([col - 0.5, y, z, 0.03, 0.006, 1, '#B8B1A2'])
+    // Two tones of tile, so a big square is not one flat colour.
+    if (cell.surface === 'plaza') {
+      ;[-0.25, 0.25].forEach((dx) =>
+        [-0.25, 0.25].forEach((dz) => part.push([col + dx, y, z + dz, 0.46, 0.006, 0.46, dx * dz > 0 ? '#DBA685' : '#D6A07E'])),
+      )
+    }
     if (cell.surface === 'parking') part.push([col - 0.5, y, z, 0.05, 0.012, 0.9, P.offwhite])
     if (cell.surface === 'grass' && !cell.prop && hash(seedAt(col) + 5) > 0.72) {
       const flower = hash(seedAt(col) + 9) > 0.5 ? P.offwhite : '#F2A7C3'

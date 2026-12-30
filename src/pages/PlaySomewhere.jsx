@@ -99,7 +99,14 @@ function SomewhereOverlay({ hud, action, reset, scenario, onFinish }) {
         </div>
       )}
 
-      {hud?.started && hud.notice && !hud.gameOver && (
+      {hud?.talk && (
+        <div className="talk-chip" role="status">
+          <strong>{hud.talk.name}</strong>
+          <p>{hud.talk.text}</p>
+        </div>
+      )}
+
+      {hud?.started && hud.notice && !hud.talk && !hud.gameOver && (
         <div className="route-chip" role="status">
           {hud.notice}
         </div>

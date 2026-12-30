@@ -45,6 +45,8 @@ export function createLane({ cols, speed, dir, gap, kinds, pickupSize, dice = lo
 
 function laneSpeed(lane, vehicle, index) {
   const { vehicles, dir, loop, speed, stopAt } = lane
+  // Someone who has stopped to talk.
+  if (vehicle.held) return 0
   const count = vehicles.length
   const ahead = vehicles[(index + dir + count) % count]
   const distance = (((ahead.x - vehicle.x) * dir) % loop + loop) % loop || loop
@@ -52,7 +54,8 @@ function laneSpeed(lane, vehicle, index) {
   // After a red light, cars bunch up; let them drift back to normal spacing.
   let v = space < vehicle.space ? speed * (0.55 + (0.45 * Math.max(0, space)) / vehicle.space) : speed
   v = Math.min(v, Math.max(0, space - BUMPER_GAP) * 6)
-  if (stopAt != null) {
+  // Someone who has stepped aside can walk past whatever they stopped for.
+  if (stopAt != null && !vehicle.clear) {
     const toLine = (stopAt - vehicle.x) * dir - vehicle.w / 2
     // Cars already over the line carry on and clear the crossing.
     if (toLine > -0.1) v = Math.min(v, Math.max(0, toLine) * 5)

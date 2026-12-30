@@ -1,10 +1,12 @@
 import { Mesh } from 'three'
+import { NEIGHBORS } from '../data/neighbors.js'
 import { sfx } from '../lib/audio.js'
 import { diceFor } from '../lib/dice.js'
 import { createHopper } from './hopper.js'
 import { storePart } from './grid/stores.js'
 import { createLocalCars } from './localCars.js'
-import { createGoalMesh, createRowMesh, createVehicleMesh, groundHeight } from './models.js'
+import { createBubbleMesh, createGoalMesh, createRowMesh, createVehicleMesh, groundHeight } from './models.js'
+import { createPlazaLife } from './plazaLife.js'
 import { createStage, runLoop, screenAngle } from './stage.js'
 import { createLane, flowHits, laneDirection, laneHits, laneLines, updateLane } from './traffic.js'
 import { buildGeometry, voxelMaterial } from './voxel.js'
@@ -17,6 +19,17 @@ const STOPPED = 0.25
 const TRAM_ROOF = 1.05
 // How far ahead of it anything on wheels in a walkable town needs to see you.
 const sightOf = (lane) => 0.95 + lane.speed * 0.1
+// People are happy to stand closer than that: where they stop, and the least
+// room they need to stop in.
+const PERSON_STOP = 0.5
+const PERSON_ROOM = 0.68
+// Seconds someone waits for you to say something back.
+const TALK_SECONDS = 7
+// Seconds they wait behind you before stepping around, and how far they step.
+const PATIENCE = 2
+const SIDESTEP = 0.5
+// Seconds before someone who has said it all will start again.
+const QUIET = 4
 
 const CELLS = {
   G: { surface: 'grass' },
@@ -46,6 +59,13 @@ const CELLS = {
   m: { surface: 'plaza', prop: 'stall', solid: true },
   u: { surface: 'plaza', prop: 'cafe', solid: true },
   o: { surface: 'plaza', prop: 'fountain', solid: true },
+  t: { surface: 'plaza', prop: 'planter', solid: true },
+  b: { surface: 'plaza', prop: 'bunting', solid: true },
+  x: { surface: 'plaza', prop: 'pole', solid: true },
+  '=': { surface: 'plaza', prop: 'mailbox', solid: true },
+  s: { surface: 'plaza', prop: 'parcels', solid: true },
+  // People on the square; plazaLife.js puts them there.
+  ...Object.fromEntries(['N', 'U', 'E', 'J', 'I', 'V'].map((mark) => [mark, { surface: 'plaza', solid: true }])),
   p: { surface: 'grass', prop: 'swing', solid: true },
   d: { surface: 'grass', prop: 'dog', solid: true },
   '#': { solid: true },
@@ -94,6 +114,7 @@ export function createSomewhereGame(canvas, { scenario, seed = null }) {
   let goalMeshes = []
   let traffic = new Map()
   let cars = null
+  let plaza = null
   let clock = 0
   let started
   let gameOver
@@ -104,6 +125,8 @@ export function createSomewhereGame(canvas, { scenario, seed = null }) {
   // On the tram: { tram, row, dir, to }.
   let waiting
   let ride
+  // Who you are talking to, and which way they faced: { person, row, line, since, facing }.
+  let chat = null
   let timeLeft
   let steps
   let elapsed
@@ -184,6 +207,8 @@ export function createSomewhereGame(canvas, { scenario, seed = null }) {
 
   function clearWorld() {
     clearTraffic()
+    plaza?.dispose()
+    plaza = null
     ;[...meshes, ...goalMeshes.map(({ mesh }) => mesh)].forEach((mesh) => {
       stage.scene.remove(mesh)
       mesh.geometry.dispose()
@@ -206,9 +231,25 @@ export function createSomewhereGame(canvas, { scenario, seed = null }) {
       ? [...errands.flatMap((mark) => findCells(map, mark).map((cell) => ({ ...cell, mark }))), { ...start, mark: 'home' }]
       : findCells(map, 'Y')
     buildWorld()
+    if (utopia) plaza = createPlazaLife(stage, map)
+  }
+
+  /** Every other person has something to say, until we run out of neighbors. */
+  function meetNeighbors() {
+    const deck = NEIGHBORS.map((neighbor) => [Math.random(), neighbor]).sort((a, b) => a[0] - b[0])
+    const walkers = [...traffic.values()].filter(onFoot).map(({ vehicles }) => vehicles.filter((_, i) => i % 2 === 0))
+    for (let i = 0; deck.length && walkers.some((list) => list[i]); i += 1) {
+      walkers.forEach((list) => {
+        if (!list[i] || !deck.length) return
+        list[i].neighbor = deck.pop()[1]
+        list[i].bubble = createBubbleMesh()
+        list[i].mesh.add(list[i].bubble)
+      })
+    }
   }
 
   function clearTraffic() {
+    stopTalking()
     traffic.forEach((lane) => lane.vehicles.forEach((vehicle) => stage.scene.remove(vehicle.mesh)))
     traffic = new Map()
     cars?.clear()
@@ -240,6 +281,7 @@ export function createSomewhereGame(canvas, { scenario, seed = null }) {
     }
     Object.entries(flows).forEach(([row, flow]) => traffic.set(Number(row), createLane({ cols, dice, ...flow })))
     traffic.forEach((lane, row) => stage.addTraffic(lane, row))
+    if (utopia) meetNeighbors()
     const backers = map.flatMap((line, row) =>
       line.split('').flatMap((mark, col) => (BACKERS[mark] ? [{ x: col, y: -row, back: BACKERS[mark] }] : [])),
     )
@@ -288,17 +330,95 @@ export function createSomewhereGame(canvas, { scenario, seed = null }) {
     return next
   }
 
-  /** In a town built for walking, anything with wheels stops for you. */
+  const onFoot = (lane) => lane.vehicles[0].kind === 'person'
+
+  /** In a town built for walking, everyone stops for you. */
   function yieldToWalker() {
     if (!utopia) return
     const row = Math.round(hopper.y)
     traffic.forEach((lane, at) => {
-      if (lane.vehicles[0].kind === 'person') return
+      if (onFoot(lane)) {
+        lane.stopAt = at === row ? hopper.x - lane.dir * PERSON_STOP : null
+        return
+      }
       const near = Math.abs(at - row) === 1 && (cellAt(hopper.col, at)?.crosswalk || traffic.has(row))
       // Wait far enough back that there is still room to step out in front.
       const room = at === row ? 0.75 : sightOf(lane) + 0.15
       lane.stopAt = !ride && (at === row || near) ? hopper.x - lane.dir * room : null
     })
+  }
+
+  function walkerAt(col, row) {
+    const lane = traffic.get(row)
+    if (!utopia || !lane || !onFoot(lane)) return null
+    const gap = (person) => Math.abs(person.x - col)
+    const person = lane.vehicles.reduce((a, b) => (gap(b) < gap(a) ? b : a))
+    return gap(person) > 1 ? null : person
+  }
+
+  /** Nobody stands nose to nose with you forever: after a moment they go around. */
+  function stepAround(dt) {
+    if (!utopia) return
+    traffic.forEach((lane, row) => {
+      if (!onFoot(lane)) return
+      // The side with nothing tall standing on it.
+      const side = cellAt(0, row + 1).surface === 'plaza' ? -1 : 1
+      const inRow = !ride && Math.round(hopper.y) === row
+      lane.vehicles.forEach((person) => {
+        const ahead = (hopper.x - person.x) * lane.dir
+        const blocked = inRow && !person.held && ahead > 0 && ahead < PERSON_STOP + person.w
+        person.patience = blocked ? (person.patience ?? 0) + dt : 0
+        if (person.patience > PATIENCE) person.aside = true
+        if (!hopper.isHopping() && (!inRow || ahead < -0.75 || ahead > 2)) person.aside = false
+        const step = person.step ?? 0
+        const to = person.aside ? 1 : 0
+        person.step = step + Math.sign(to - step) * Math.min(Math.abs(to - step), dt * 4)
+        person.clear = person.aside && person.step > 0.95
+        person.mesh.position.z = row + side * SIDESTEP * person.step
+      })
+    })
+  }
+
+  /** Bumping into someone who has something to say. */
+  function talkTo(col, row) {
+    const person = plaza?.personAt(col, row) ?? walkerAt(col, row)
+    if (!person?.neighbor || clock < person.quietUntil) return false
+    const again = chat?.person === person
+    // A double tap should not skip a line.
+    if (again && clock - chat.since < 0.6) return true
+    const { lines } = person.neighbor
+    if (!again) stopTalking()
+    else if (chat.line === lines.length - 1) {
+      // That was everything, so they get out of your way.
+      stopTalking()
+      person.quietUntil = clock + QUIET
+      person.patience = PATIENCE
+      return true
+    }
+    const facing = again ? chat.facing : person.mesh.rotation.y
+    chat = { person, row, line: again ? chat.line + 1 : 0, since: clock, facing }
+    person.held = true
+    person.bubble.visible = false
+    // Turn to face you.
+    person.mesh.rotation.y = Math.atan2(row - hopper.row, hopper.col - person.x)
+    sfx.button()
+    return true
+  }
+
+  function stopTalking() {
+    if (!chat) return
+    const { person, facing } = chat
+    person.held = false
+    person.bubble.visible = true
+    person.mesh.rotation.y = facing
+    chat = null
+  }
+
+  function updateChat() {
+    if (!chat) return
+    const { person, row, since } = chat
+    const away = Math.hypot(person.x - hopper.x, row - hopper.y)
+    if (gameOver || ride || away > 1.9 || clock - since > TALK_SECONDS) stopTalking()
   }
 
   /** Is something in the way here that you would have to walk around? */
@@ -310,9 +430,9 @@ export function createSomewhereGame(canvas, { scenario, seed = null }) {
     if (!utopia) return false
     const lane = traffic.get(row)
     return Boolean(lane?.vehicles.some((vehicle) => {
-      if (vehicle.kind === 'person') return false
+      if (vehicle.clear) return false
       const ahead = (col - vehicle.x) * lane.dir
-      return ahead > -vehicle.w / 2 - 0.3 && ahead < vehicle.w / 2 + sightOf(lane)
+      return ahead > -vehicle.w / 2 - 0.3 && ahead < vehicle.w / 2 + (onFoot(lane) ? PERSON_ROOM : sightOf(lane))
     }))
   }
 
@@ -338,6 +458,7 @@ export function createSomewhereGame(canvas, { scenario, seed = null }) {
       errands: errands.length && { done: errandsDone(), count: errands.length },
       nice: niceThings && { done: found.size - errandsDone(), count: niceThings },
       notice,
+      talk: chat && { name: chat.person.neighbor.name, text: chat.person.neighbor.lines[chat.line] },
       tram: scenario.tramText && !ride && !gameOver && !hopper.isHopping() && at(stops) ? { waiting, seconds: Math.ceil(nextTram().seconds) } : null,
       riding: Boolean(ride),
       deadEnds: layout.deadEnds,
@@ -387,7 +508,9 @@ export function createSomewhereGame(canvas, { scenario, seed = null }) {
     deltas: { forward: [0, -1], backward: [0, 1], left: [-1, 0], right: [1, 0] },
     canStand: (col, row) => Boolean(cellAt(col, row)) && !cellAt(col, row).solid && !carAt(col, row),
     onHop: () => sfx.hop(),
-    onBump: () => sfx.bump(),
+    onBump(col, row) {
+      if (!talkTo(col, row)) sfx.bump()
+    },
     onLand,
   })
 
@@ -484,7 +607,9 @@ export function createSomewhereGame(canvas, { scenario, seed = null }) {
     clock += dt
     // A fixed walk starts from the same moment, however long you wait.
     const moving = started || seed == null ? dt : 0
+    updateChat()
     yieldToWalker()
+    stepAround(dt)
     traffic.forEach((lane) => {
       updateLane(lane, moving)
       stage.syncTraffic(lane)
@@ -492,6 +617,7 @@ export function createSomewhereGame(canvas, { scenario, seed = null }) {
     cars?.update(moving)
     poseCars()
     if (!gameOver) updatePlay(dt)
+    plaza?.update(dt, hopper)
     goalMeshes.forEach(({ mesh, mark }) => {
       // Home is only a goal once everything else is done.
       mesh.visible = mark === 'home' ? errandsDone() === errands.length : !found.has(mark)

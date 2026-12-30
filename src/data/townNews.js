@@ -47,6 +47,9 @@ const HEADLINES = {
 // Adding lanes is the one proposal that makes walking worse.
 const helpsWalkers = (id, vote) => (vote === 'approved') !== (id === 'induced-demand')
 
+// With this many, the paper calls the town walkable.
+const WALKABLE = 4
+
 /** The front page for a finished meeting, by how many votes helped walkers. */
 function leadFor(good, approved) {
   const count = `The council approved ${approved} of ${CONCEPTS.length} proposals at a public hearing on Tuesday.`
@@ -62,7 +65,7 @@ function leadFor(good, approved) {
       body: [count, 'Most of the town can now be reached on foot. The rest is being looked at from a safe distance.'],
     }
   }
-  if (good >= 4) {
+  if (good >= WALKABLE) {
     return {
       title: 'Town now walkable, until about halfway',
       body: [count, 'Walkers are advised to enjoy the first part of the trip.'],
@@ -89,6 +92,7 @@ export function townNews(votes) {
   const last = cast.at(-1)
   return {
     done,
+    walkable: done && good >= WALKABLE,
     approved,
     decided: cast.length,
     total: CONCEPTS.length,

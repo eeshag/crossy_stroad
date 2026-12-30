@@ -106,7 +106,7 @@ export default function TownPaper({ news, votes, onRestart }) {
         <Stories title={`Denied: what stayed the same (${failed.length})`} stories={failed} />
 
         <div className="paper-end">
-          <Link to="/modes" className="paper-coupon">
+          <Link to={news.walkable ? '/challenges/walkable-utopia' : '/modes'} className="paper-coupon">
             Go for a walk
           </Link>
           <button type="button" className="paper-coupon" onClick={onRestart}>
