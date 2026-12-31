@@ -1,0 +1,10 @@
+# The race server, for Render. The website itself is on Vercel.
+services:
+  - type: web
+    name: crossy-stroad-races
+    runtime: node
+    plan: free
+    rootDir: server
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /
