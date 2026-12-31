@@ -60,10 +60,22 @@ function finish(room) {
   room.best = null
 }
 
+/**
+ * Render holds back the end of a connection for up to 20 seconds, so anything
+ * that matters is said in a message, and the person is out of the room now.
+ */
+function dismiss(person, reason) {
+  send(person, { type: 'no', reason })
+  leave(person)
+  person.gone = true
+  person.socket.close()
+  setTimeout(() => person.socket.terminate(), 1000)
+}
+
 function join(person, { code, name, color }) {
-  if (typeof code !== 'string' || !CODE.test(code)) return person.socket.close(4000, 'bad room')
+  if (typeof code !== 'string' || !CODE.test(code)) return dismiss(person, 'bad room')
   const room = rooms.get(code) ?? { code, people: new Set(), round: 0, best: null }
-  if (room.people.size >= ROOM_SIZE) return person.socket.close(4001, 'full')
+  if (room.people.size >= ROOM_SIZE) return dismiss(person, 'full')
   rooms.set(code, room)
   person.room = room
   person.name = cleanName(name)
@@ -105,7 +117,8 @@ function receive(person, message) {
     if (message.type === 'join') join(person, message)
     return
   }
-  if (message.type === 'start') start(room)
+  if (message.type === 'bye') dismiss(person, 'bye')
+  else if (message.type === 'start') start(room)
   else if (message.type === 'dress') {
     if (message.name !== undefined) person.name = cleanName(message.name)
     if (COLORS.includes(message.color) && ![...room.people].some(({ color }) => color === message.color)) person.color = message.color
@@ -136,21 +149,22 @@ const sockets = new WebSocketServer({
 })
 
 sockets.on('connection', (socket) => {
-  const person = { id: randomBytes(6).toString('hex'), socket, room: null, name: '', color: '', wins: 0, racing: false }
+  const person = { id: randomBytes(6).toString('hex'), socket, room: null, name: '', color: '', wins: 0, racing: false, gone: false }
   let second = 0
   let count = 0
   socket.alive = true
-  const patience = setTimeout(() => person.room ?? socket.close(4002, 'no room'), JOIN_WITHIN)
+  const patience = setTimeout(() => person.room ?? dismiss(person, 'no room'), JOIN_WITHIN)
 
   socket.on('pong', () => {
     socket.alive = true
   })
   socket.on('message', (raw) => {
+    if (person.gone) return
     const now = Math.floor(Date.now() / 1000)
     count = now === second ? count + 1 : 1
     second = now
     if (count > MESSAGES_PER_SECOND) {
-      socket.close(4003, 'too fast')
+      dismiss(person, 'too fast')
       return
     }
     let message

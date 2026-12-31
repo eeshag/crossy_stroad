@@ -4,15 +4,13 @@ import GameCanvas from '../components/GameCanvas.jsx'
 import GameStage from '../components/GameStage.jsx'
 import { RaceBoard, RaceList } from '../components/RaceParts.jsx'
 import { useGame } from '../context/GameContext.jsx'
-import { colorHex, freeColor, randomName } from '../data/racers.js'
+import { colorHex, RACER_COLORS, randomName } from '../data/racers.js'
 import { COUNTDOWN, createEndlessGame } from '../game/endless.js'
 import { sfx } from '../lib/audio.js'
 import { isCode, newCode, openRoom } from '../lib/room.js'
 
 // Seconds someone can look at another tab before they are out of the race.
 const AWAY_LIMIT = 10
-// Two people pressing Start together: the lower seed wins, if it is this soon.
-const SAME_MOMENT = 2000
 
 /** Watches a race from inside the game stage, and says when it is over. */
 function RaceOverlay({ hud, me, onOver }) {
@@ -63,39 +61,27 @@ function Room({ code }) {
   const raceRef = useRef(null)
   const meRef = useRef(null)
   const racersRef = useRef([])
-  const profile = useRef(null)
-  profile.current ??= { name: state.settings.name || randomName(), color: 'yellow', wins: 0, racing: false, round: 0 }
-  const [draft, setDraft] = useState(profile.current.name)
+  const outfit = useRef(null)
+  outfit.current ??= { name: state.settings.name || randomName(), color: RACER_COLORS[0].id }
+  const [draft, setDraft] = useState(outfit.current.name)
 
-  const update = useCallback((changes) => {
-    profile.current = { ...profile.current, ...changes }
-    roomRef.current?.setProfile(profile.current)
-  }, [])
-
-  /** Everyone runs this, the person who pressed Start included. */
+  /** The server sends this to everyone at once, the person who pressed Start included. */
   const begin = useCallback(({ round, seed, ids }) => {
-    const current = raceRef.current
-    const now = performance.now()
-    if (!ids.includes(meRef.current) || round < profile.current.round) return
-    if (current?.round === round && (seed >= current.seed || now - current.heard > SAME_MOMENT)) return
     const entrants = ids.map((id) => racersRef.current.find((racer) => racer.id === id)).filter(Boolean)
-    if (entrants.length < 2) return
     const next = {
       round,
       seed,
-      heard: now,
-      startsAt: now + COUNTDOWN * 1000,
+      startsAt: performance.now() + COUNTDOWN * 1000,
       racers: entrants.map(({ id, name, color }) => ({ id, name, color: colorHex(color) })),
     }
     raceRef.current = next
     setRace(next)
     setResults(null)
-    update({ racing: true, round })
-  }, [update])
+  }, [])
 
   useEffect(() => {
     const live = (data) => (data.round === raceRef.current?.round ? gameRef.current : null)
-    const room = openRoom(code, profile.current, {
+    const room = openRoom(code, () => outfit.current, {
       onReady: (id) => {
         meRef.current = id
         setMe(id)
@@ -103,20 +89,25 @@ function Room({ code }) {
       onRacers: (list) => {
         racersRef.current = list
         setRacers(list)
-        if (list.length > 1) setProblem(null)
+        outfit.current.color = list.find(({ id }) => id === meRef.current)?.color ?? outfit.current.color
         const present = new Set(list.map(({ id }) => id))
         raceRef.current?.racers.forEach(({ id }) => present.has(id) || gameRef.current?.rivalLeave(id))
-        // Two people who joined at once can turn up in the same color.
-        if (present.has(meRef.current)) {
-          const color = freeColor(list, meRef.current)
-          if (color !== list.find(({ id }) => id === meRef.current).color) update({ color })
-        }
       },
       onProblem: setProblem,
+      // The race carries on without you, so go back to the room.
+      onDrop: () => {
+        raceRef.current = null
+        racersRef.current = []
+        setMe(null)
+        setRacers([])
+        setRace(null)
+        setResults(null)
+        setProblem('dropped')
+      },
       onStart: begin,
-      onHop: (data, id) => live(data)?.rivalHop(id, data),
+      onHop: (data) => live(data)?.rivalHop(data.from, data),
       onPress: (data) => live(data)?.rivalPress(data),
-      onOut: (data, id) => live(data)?.rivalOut(id, data),
+      onOut: (data) => live(data)?.rivalOut(data.from, data),
     })
     roomRef.current = room
     // Phones close tabs without much warning, so say goodbye while we can.
@@ -130,7 +121,7 @@ function Room({ code }) {
       room.close()
       roomRef.current = null
     }
-  }, [code, begin, update])
+  }, [code, begin])
 
   // A race cannot wait for someone who has wandered off.
   useEffect(() => {
@@ -150,19 +141,12 @@ function Room({ code }) {
     const best = hud.standings[0].row
     const mine = hud.standings.find((racer) => racer.me)
     setResults(hud.standings)
-    update({ racing: false, wins: profile.current.wins + (mine.row === best ? 1 : 0) })
     recordEndless({ ...hud, mode: 'Race', label: mine.row === best ? 'Won a race' : 'Lost a race' })
-  }, [recordEndless, update])
+  }, [recordEndless])
 
   const start = () => {
     sfx.click()
-    const data = {
-      round: Math.max(...racers.map(({ round }) => round)) + 1,
-      seed: `${code} ${newCode()}`,
-      ids: racers.map(({ id }) => id),
-    }
-    roomRef.current.start(data)
-    begin(data)
+    roomRef.current.start()
   }
 
   const create = (canvas) => {
@@ -201,11 +185,12 @@ function Room({ code }) {
           onName={(name) => {
             setDraft(name)
             setName(name)
-            update({ name })
+            outfit.current.name = name
+            roomRef.current?.dress({ name })
           }}
           onColor={(color) => {
             sfx.click()
-            update({ color })
+            roomRef.current?.dress({ color })
           }}
           onStart={start}
         />

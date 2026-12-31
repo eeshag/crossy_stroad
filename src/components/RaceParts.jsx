@@ -4,9 +4,10 @@ import { colorHex, NAME_LENGTH, RACER_COLORS } from '../data/racers.js'
 import { sfx } from '../lib/audio.js'
 
 const PROBLEMS = {
-  offline: 'Could not get online. Check your internet, then reload the page.',
+  waking: 'Waking up the race server. It naps when nobody is racing, so this can take a minute.',
+  offline: 'Could not reach the race server. Check your internet. We will keep trying.',
+  dropped: 'You lost connection. Getting you back in…',
   full: 'This room is full. Eight people is already more than most sidewalks can fit.',
-  blocked: 'Someone tried to join, but one of your networks will not allow it. Different wifi or phone data usually fixes it.',
 }
 const feet = (row) => `${row * 20} ft`
 
