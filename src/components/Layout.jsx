@@ -22,7 +22,7 @@ function useFreshScroll() {
 export default function Layout() {
   useFreshScroll()
   const location = useLocation()
-  const playing = location.pathname.startsWith('/play') || location.pathname.startsWith('/bus') || location.pathname.startsWith('/daily/') || location.pathname.startsWith('/challenges/')
+  const playing = location.pathname.startsWith('/play') || location.pathname.startsWith('/race') || location.pathname.startsWith('/bus') || location.pathname.startsWith('/daily/') || location.pathname.startsWith('/challenges/')
 
   return (
     <div className={`app-shell ${playing ? 'is-playing' : ''}`}>

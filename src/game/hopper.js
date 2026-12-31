@@ -60,7 +60,7 @@ export function createHopper({ canStand, onLand, onHop, onBump, deltas }) {
     bump = null
     hopper.nudge = { x: 0, y: 0 }
     hop = { fromCol: hopper.col, fromRow: hopper.row, toCol, toRow, t: 0 }
-    onHop?.()
+    onHop?.(toCol, toRow)
   }
 
   hopper.update = (dt) => {

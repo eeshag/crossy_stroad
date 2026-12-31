@@ -1,4 +1,4 @@
-import { Mesh } from 'three'
+import { Color, Mesh } from 'three'
 import { PALETTE as P } from './palette.js'
 import { buildGeometry, lettering, place, voxelMaterial } from './voxel.js'
 
@@ -155,18 +155,19 @@ export function createBubbleMesh() {
 }
 
 /** The pedestrian faces away from the camera (-z) by default. */
-export function createPlayerMesh() {
+export function createPlayerMesh(shirt = P.yellow) {
+  const sleeve = `#${new Color(shirt).multiplyScalar(0.84).getHexString()}`
   const mesh = new Mesh(
     buildGeometry([
       [-0.1, 0, 0, 0.14, 0.2, 0.16, P.navy],
       [0.1, 0, 0, 0.14, 0.2, 0.16, P.navy],
-      [0, 0.18, 0, 0.42, 0.32, 0.28, P.yellow],
-      [-0.25, 0.22, 0, 0.09, 0.24, 0.16, '#E3B53D'],
-      [0.25, 0.22, 0, 0.09, 0.24, 0.16, '#E3B53D'],
+      [0, 0.18, 0, 0.42, 0.32, 0.28, shirt],
+      [-0.25, 0.22, 0, 0.09, 0.24, 0.16, sleeve],
+      [0.25, 0.22, 0, 0.09, 0.24, 0.16, sleeve],
       [0, 0.22, 0.2, 0.28, 0.26, 0.14, P.purple],
       [0, 0.5, 0, 0.36, 0.28, 0.32, '#F1C9A0'],
-      [0, 0.73, 0, 0.42, 0.14, 0.38, P.yellow],
-      [0, 0.73, -0.22, 0.34, 0.05, 0.14, P.yellow],
+      [0, 0.73, 0, 0.42, 0.14, 0.38, shirt],
+      [0, 0.73, -0.22, 0.34, 0.05, 0.14, shirt],
       [0, 0.56, 0.15, 0.4, 0.2, 0.08, '#5A3A26'],
       [-0.09, 0.6, -0.165, 0.06, 0.08, 0.02, P.navy],
       [0.09, 0.6, -0.165, 0.06, 0.08, 0.02, P.navy],
@@ -297,8 +298,8 @@ export function signalFace(state) {
   return signalGeometry.get(state)
 }
 
-export function createSignalMesh() {
-  return new Mesh(signalFace('idle'), voxelMaterial)
+export function createSignalMesh(state = 'idle') {
+  return new Mesh(signalFace(state), voxelMaterial)
 }
 
 function fencePart() {

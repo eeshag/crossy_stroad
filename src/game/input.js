@@ -18,6 +18,7 @@ export function bindGameInput(target, { onMove, onAction, onConfirm }) {
   const onKey = (event) => {
     // Leave browser shortcuts such as Ctrl+S and Ctrl+A alone.
     if (event.ctrlKey || event.metaKey || event.altKey) return
+    if (event.target.closest?.('input')) return
     const key = event.key.toLowerCase()
     if (key === ' ' || key === 'enter' || key === 'e') {
       if (event.target.closest?.('button, a')) return

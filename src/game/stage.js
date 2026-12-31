@@ -1,4 +1,5 @@
 import {
+  CanvasTexture,
   Color,
   DirectionalLight,
   Group,
@@ -8,6 +9,9 @@ import {
   PCFShadowMap,
   PointLight,
   Scene,
+  Sprite,
+  SpriteMaterial,
+  SRGBColorSpace,
   Vector3,
   WebGLRenderer,
 } from 'three'
@@ -41,11 +45,53 @@ export function screenAngle(dx, dy) {
   return (Math.atan2(right, up) * 180) / Math.PI
 }
 
+/** A name to float over someone's head. */
+function createNameTag(name, color) {
+  const canvas = document.createElement('canvas')
+  const pen = canvas.getContext('2d')
+  const font = '32px "Press Start 2P", monospace'
+  pen.font = font
+  canvas.width = Math.ceil(pen.measureText(name).width) + 32
+  canvas.height = 60
+  pen.font = font
+  pen.fillStyle = '#000'
+  pen.fillRect(0, 0, canvas.width, canvas.height)
+  pen.fillStyle = color
+  pen.textBaseline = 'middle'
+  pen.fillText(name, 16, 33)
+  const map = new CanvasTexture(canvas)
+  map.colorSpace = SRGBColorSpace
+  const tag = new Sprite(new SpriteMaterial({ map, depthTest: false, depthWrite: false }))
+  tag.scale.set((canvas.width / canvas.height) * 0.4, 0.4, 1)
+  tag.position.y = 1.35
+  tag.renderOrder = 10
+  return tag
+}
+
+/** Put a pedestrian where their hopper is. z is the world position of its row. */
+function pose(person, mesh, hopper, z, nudgeZ, ground, dt) {
+  person.position.set(hopper.x + hopper.nudge.x, ground + hopper.lift, z + nudgeZ)
+  let turn = hopper.facing - mesh.rotation.y
+  turn = Math.atan2(Math.sin(turn), Math.cos(turn))
+  mesh.rotation.y += turn * Math.min(1, dt * 22)
+  const ease = Math.min(1, dt * 20)
+  if (hopper.dead === 'hit') {
+    mesh.scale.y += (0.1 - mesh.scale.y) * ease
+    mesh.scale.x += (1.5 - mesh.scale.x) * ease
+    mesh.scale.z = mesh.scale.x
+  } else {
+    const wide = 1 / Math.sqrt(hopper.stretch)
+    mesh.scale.set(wide, hopper.stretch, wide)
+  }
+  const fallen = hopper.dead === 'fall' ? -Math.PI / 2 : 0
+  mesh.rotation.x += (fallen - mesh.rotation.x) * (hopper.dead ? Math.min(1, dt * 9) : 1)
+}
+
 /**
  * Shared 3D view: renderer, tilted camera, sun, player model, and effects.
  * At `night`, the only good light is the one you carry.
  */
-export function createStage(canvas, { minHeight = 12, minWidth = 9.5, maxWidth = 25, night = false } = {}) {
+export function createStage(canvas, { minHeight = 12, minWidth = 9.5, maxWidth = 25, night = false, shirt } = {}) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = PCFShadowMap
@@ -62,7 +108,8 @@ export function createStage(canvas, { minHeight = 12, minWidth = 9.5, maxWidth =
 
   const camera = new OrthographicCamera(-1, 1, 1, -1, 1, 90)
   const player = new Group()
-  const playerMesh = createPlayerMesh()
+  const playerMesh = createPlayerMesh(shirt)
+  playerMesh.rotation.order = 'YXZ'
   player.add(playerMesh)
   player.scale.setScalar(1.12)
   if (night) {
@@ -174,21 +221,27 @@ export function createStage(canvas, { minHeight = 12, minWidth = 9.5, maxWidth =
 
     /** Pose the player from a hopper. z is the world position of its row. */
     posePlayer(hopper, z, nudgeZ, ground, dt) {
-      player.position.set(hopper.x + hopper.nudge.x, ground + hopper.lift, z + nudgeZ)
-      let turn = hopper.facing - player.rotation.y
-      turn = Math.atan2(Math.sin(turn), Math.cos(turn))
-      player.rotation.y += turn * Math.min(1, dt * 22)
-      const ease = Math.min(1, dt * 20)
-      if (hopper.dead === 'hit') {
-        playerMesh.scale.y += (0.1 - playerMesh.scale.y) * ease
-        playerMesh.scale.x += (1.5 - playerMesh.scale.x) * ease
-        playerMesh.scale.z = playerMesh.scale.x
-      } else {
-        const wide = 1 / Math.sqrt(hopper.stretch)
-        playerMesh.scale.set(wide, hopper.stretch, wide)
+      pose(player, playerMesh, hopper, z, nudgeZ, ground, dt)
+    },
+
+    /** Another pedestrian, with their name overhead. */
+    addPerson({ name, color }) {
+      const person = new Group()
+      const mesh = createPlayerMesh(color)
+      mesh.rotation.order = 'YXZ'
+      const tag = createNameTag(name, color)
+      person.add(mesh, tag)
+      person.scale.setScalar(1.12)
+      scene.add(person)
+      return {
+        pose: (...where) => pose(person, mesh, ...where),
+        remove() {
+          scene.remove(person)
+          mesh.geometry.dispose()
+          tag.material.map.dispose()
+          tag.material.dispose()
+        },
       }
-      const fallen = hopper.dead === 'fall' ? -Math.PI / 2 : 0
-      playerMesh.rotation.x += (fallen - playerMesh.rotation.x) * (hopper.dead ? Math.min(1, dt * 9) : 1)
     },
 
     render(dt) {

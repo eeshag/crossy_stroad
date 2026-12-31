@@ -6,7 +6,7 @@ const HUD_INTERVAL = 80
 // Ignore the restart key briefly, so mashing hop does not skip the ending.
 const RESTART_DELAY = 700
 
-export default function GameStage({ createGame, id, children }) {
+export default function GameStage({ createGame, id, canRestart = true, children }) {
   const gameRef = useRef(null)
   const [hud, setHud] = useState(null)
 
@@ -29,7 +29,7 @@ export default function GameStage({ createGame, id, children }) {
       onMove: game.move,
       onAction: game.action,
       onConfirm: () => {
-        if (!endedAt || performance.now() - endedAt < RESTART_DELAY) return false
+        if (!canRestart || !endedAt || performance.now() - endedAt < RESTART_DELAY) return false
         endedAt = 0
         reset()
         return true

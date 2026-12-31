@@ -15,6 +15,7 @@ const PlayChallenge = lazy(() => import('./pages/PlayChallenge.jsx'))
 const PlayDaily = lazy(() => import('./pages/PlayDaily.jsx'))
 const PlayErrands = lazy(() => import('./pages/PlayErrands.jsx'))
 const PlayEndless = lazy(() => import('./pages/PlayEndless.jsx'))
+const PlayRace = lazy(() => import('./pages/PlayRace.jsx'))
 
 export default function App() {
   return (
@@ -26,6 +27,8 @@ export default function App() {
             <Route path="/play" element={<PlayEndless />} />
             <Route path="/play/errands" element={<PlayErrands />} />
             <Route path="/play/lanes" element={<PlayEndless challenge="lanes" />} />
+            <Route path="/race" element={<PlayRace />} />
+            <Route path="/race/:code" element={<PlayRace />} />
             <Route path="/modes" element={<Modes />} />
             <Route path="/bus" element={<PlayBus />} />
             {/* The mode this replaced. */}

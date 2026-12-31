@@ -68,6 +68,14 @@ export function GameProvider({ children }) {
     })
   }, [update])
 
+  /** What friends see over your head in a race. */
+  const setName = useCallback((name) => {
+    update((draft) => {
+      draft.settings.name = name
+      return draft
+    })
+  }, [update])
+
   const recordEndless = useCallback((result) => {
     update((draft) => {
       draft.stats.gamesPlayed += 1
@@ -210,6 +218,7 @@ export function GameProvider({ children }) {
       state,
       toasts,
       setAudio,
+      setName,
       recordEndless,
       recordErrands,
       recordTrip,
@@ -219,7 +228,7 @@ export function GameProvider({ children }) {
       clearVotes,
       dismissToast,
     }),
-    [state, toasts, setAudio, recordEndless, recordErrands, recordTrip, recordDaily, recordChallenge, castVote, clearVotes, dismissToast],
+    [state, toasts, setAudio, setName, recordEndless, recordErrands, recordTrip, recordDaily, recordChallenge, castVote, clearVotes, dismissToast],
   )
 
   return <GameContext.Provider value={value}>{children}</GameContext.Provider>

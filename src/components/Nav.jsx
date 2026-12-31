@@ -6,7 +6,7 @@ import Logo from './Logo.jsx'
 
 // Each link stays lit on every page that belongs to it.
 const LINKS = [
-  { to: '/modes', label: 'Play', covers: ['/modes', '/play', '/bus', '/daily', '/challenges'] },
+  { to: '/modes', label: 'Play', covers: ['/modes', '/play', '/race', '/bus', '/daily', '/challenges'] },
   { to: '/leaderboard', label: 'Scores', covers: ['/leaderboard', '/achievements'] },
   { to: '/concepts', label: 'Concepts', covers: ['/concepts'] },
 ]

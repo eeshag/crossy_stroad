@@ -3,6 +3,7 @@ import { sfx } from '../lib/audio.js'
 import { diceFor } from '../lib/dice.js'
 import { createHopper } from './hopper.js'
 import { createRowMesh, createSignalMesh, groundHeight, hash, signalFace } from './models.js'
+import { createRivals } from './rivals.js'
 import { createStage, runLoop } from './stage.js'
 import {
   createLane,
@@ -29,6 +30,12 @@ const GAP_SCALE = 0.78
 // A preview's camera: rows per second, and where it starts over.
 const TOUR_SPEED = 0.7
 const TOUR_ROWS = 45
+// Everyone in a race starts on the same row, spread out from the middle.
+const RACE_COLS = [5, 3, 7, 1, 9, 4, 6, 2]
+// Seconds before a race starts, with the traffic already moving.
+export const COUNTDOWN = 3.5
+// After you are out: seconds before the camera goes to whoever is winning.
+const LAST_LOOK = 1.6
 const DUST = { grass: '#8CC265', dirt: '#A0865F', sidewalk: '#D9D3C5', road: '#8A909C', parking: '#8A909C' }
 
 const SIDES = {
@@ -44,10 +51,16 @@ const SIDES = {
  * `rules` are a daily challenge's; see data/daily.js. With a `seed`, every run
  * has the same streets, and the same cars at the same moment. A `preview` is
  * never played: the camera wanders up the road and starts over.
+ *
+ * A `race` is { me, racers: [{ id, name, color }], startsAt, onHop, onPress,
+ * onOut }, and needs a seed. Every racer's browser runs the same street by the
+ * clock, and only tells the others about hops, buttons and endings.
  */
-export function createEndlessGame(canvas, { challenge = null, timeLimit = null, rules = {}, seed = null, preview = false } = {}) {
+export function createEndlessGame(canvas, { challenge = null, timeLimit = null, rules = {}, seed = null, preview = false, race = null } = {}) {
   const lanesMode = challenge === 'lanes'
-  const stage = createStage(canvas, { night: rules.dark })
+  const stage = createStage(canvas, { night: rules.dark, shirt: race?.racers.find(({ id }) => id === race.me).color })
+  const startCol = (id) => (race ? RACE_COLS[race.racers.findIndex((racer) => racer.id === id)] : START.col)
+  const rivals = race && createRivals(stage, race.racers.filter(({ id }) => id !== race.me), startCol, START.row)
   // In the dark, the only light is the one you carry, so stay beside it.
   const touring = preview && !rules.dark && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   let dice
@@ -72,6 +85,8 @@ export function createEndlessGame(canvas, { challenge = null, timeLimit = null, 
   // Push-to-walk crossings and streams of turning cars, by position.
   let crossings = []
   let flows = []
+  // Seconds since you were out of the race.
+  let watching = 0
 
   const irand = (min, max) => Math.floor(dice.rand(min, max + 1))
   const chance = (odds) => dice.random() < odds
@@ -325,7 +340,9 @@ export function createEndlessGame(canvas, { challenge = null, timeLimit = null, 
   function generateUntil(target) {
     while (rows.length <= target) {
       const index = rows.length
-      if (index < 3) grassRow()
+      // Racers start all along the first rows, so those have nothing in the way.
+      if (race && index < 4) addRow({ surface: 'grass' })
+      else if (index < 3) grassRow()
       else if (lanesMode) generateLanesChallenge(index)
       else if (rules.only) generateOnly(rules.only, index)
       else generateEndless(index)
@@ -360,7 +377,7 @@ export function createEndlessGame(canvas, { challenge = null, timeLimit = null, 
     }
     const crossing = crossings.find((item) => item.row === index)
     if (crossing) {
-      crossing.mesh = createSignalMesh()
+      crossing.mesh = createSignalMesh(crossing.state === 'clear' ? 'wait' : crossing.state)
       crossing.mesh.position.set(crossing.post, groundHeight('sidewalk'), 0)
       mesh.add(crossing.mesh)
     }
@@ -389,24 +406,25 @@ export function createEndlessGame(canvas, { challenge = null, timeLimit = null, 
       if (index < first || index > last) hideRow(index)
     })
     for (let i = first; i <= last; i += 1) if (!visible.has(i)) showRow(i)
-    crossings = crossings.filter((crossing) => crossing.end >= first)
-    flows = flows.filter((flow) => {
-      if (flow.toRow < first) {
+    flows.forEach((flow) => {
+      const near = flow.toRow >= first && flow.fromRow <= last
+      if (near === Boolean(flow.shown)) return
+      if (!near) {
         hideFlow(flow)
-        return false
+        return
       }
-      if (!flow.shown && flow.fromRow <= last) {
-        updateFlow(flow, clock)
-        stage.addTraffic(flow, 0)
-        stage.syncFlow(flow)
-        flow.shown = true
-      }
-      return true
+      updateFlow(flow, clock - (flow.hiddenAt ?? 0))
+      stage.addTraffic(flow, 0)
+      stage.syncFlow(flow)
+      flow.shown = true
     })
   }
 
   function hideFlow(flow) {
-    if (flow.shown) flow.vehicles.forEach((vehicle) => stage.scene.remove(vehicle.mesh))
+    if (!flow.shown) return
+    flow.vehicles.forEach((vehicle) => stage.scene.remove(vehicle.mesh))
+    flow.shown = false
+    flow.hiddenAt = clock
   }
 
   function setSignal(crossing, state, time) {
@@ -433,8 +451,11 @@ export function createEndlessGame(canvas, { challenge = null, timeLimit = null, 
       setSignal(crossing, 'clear', CLEARANCE)
     } else if (crossing.state === 'clear') {
       setSignal(crossing, 'walk', WALK_SECONDS)
-      sfx.walk()
-      sfx.honk()
+      // In a race, someone far up the road may have pressed it.
+      if (visible.has(crossing.row)) {
+        sfx.walk()
+        sfx.honk()
+      }
     } else {
       stopTraffic(crossing, false)
       setSignal(crossing, 'idle', 0)
@@ -447,7 +468,16 @@ export function createEndlessGame(canvas, { challenge = null, timeLimit = null, 
     crossing.asked = true
     setSignal(crossing, 'wait', crossing.wait)
     sfx.button()
+    race?.onPress({ row, at: clock })
     return true
+  }
+
+  /** Someone else pressed one, `at` a moment on the clock everyone shares. */
+  function pressedByRival(row, at) {
+    generateUntil(Math.min(row, rows.length + 60))
+    const crossing = crossings.find((item) => item.row === row)
+    if (crossing?.state !== 'idle') return
+    setSignal(crossing, 'wait', Math.max(0.1, crossing.wait - Math.max(0, clock - at)))
   }
 
   /** What the crossing you are standing at would like you to know. */
@@ -475,8 +505,23 @@ export function createEndlessGame(canvas, { challenge = null, timeLimit = null, 
     sfx.win()
   }
 
+  /** Everyone still in the room, for the list in the corner. */
+  function standings() {
+    if (!race) return null
+    const me = race.racers.find(({ id }) => id === race.me)
+    return [
+      { ...me, me: true, row: maxRow - START.row, out: gameOver },
+      ...rivals.all().map(({ id, name, color, best, out }) => ({ id, name, color, me: false, row: best - START.row, out })),
+    ].sort((a, b) => b.row - a.row)
+  }
+
+  /** Tell the others how it ended for you. */
+  function report(how) {
+    race?.onOut({ row: hopper.row, x: hopper.x, y: hopper.y, best: maxRow, how })
+  }
+
   function hud() {
-    return { score: lanesMode ? counts.lanes : score, roads: counts.roads, progress: progress(), distance: score * 20, started, gameOver, won, cause, timeLeft, headline, signal: signalHud(), stats: { ...stats } }
+    return { countdown: race && !started ? Math.max(1, Math.ceil(COUNTDOWN - 0.5 - clock)) : null, standings: standings(), score: lanesMode ? counts.lanes : score, roads: counts.roads, progress: progress(), distance: score * 20, started, gameOver, won, cause, timeLeft, headline, signal: signalHud(), stats: { ...stats } }
   }
 
   function end(reason, pose, vehicle) {
@@ -488,6 +533,16 @@ export function createEndlessGame(canvas, { challenge = null, timeLimit = null, 
     stage.shake(pose === 'hit' ? 0.45 : 0.15)
     if (pose === 'hit') stage.burst(hopper.x, 0.2, -hopper.y, '#F5CB55', { count: 14, speed: 2.6, size: 0.15 })
     sfx.crash()
+    report(pose)
+  }
+
+  /** The last one left does not have to keep going once nobody can catch up. */
+  function checkRace() {
+    const others = rivals.all()
+    if (others.every((rival) => rival.out && rival.best < maxRow)) {
+      win()
+      report(null)
+    }
   }
 
   function onLand() {
@@ -520,7 +575,10 @@ export function createEndlessGame(canvas, { challenge = null, timeLimit = null, 
   const hopper = createHopper({
     deltas: { forward: [0, 1], backward: [0, -1], left: [-1, 0], right: [1, 0] },
     canStand: (col, row) => col >= 0 && col < COLS && row >= 0 && Boolean(rows[row]) && !rows[row].props.has(col),
-    onHop: () => sfx.hop(),
+    onHop: (col, row) => {
+      sfx.hop()
+      race?.onHop({ col, row })
+    },
     onBump: (col, row) => {
       if (!pressButton(col, row)) sfx.bump()
     },
@@ -548,7 +606,7 @@ export function createEndlessGame(canvas, { challenge = null, timeLimit = null, 
     counts = { highways: 0, lots: 0, crossings: 0, lanes: 0, roads: 0 }
     timeLeft = timeLimit
     generateUntil(24)
-    hopper.reset(START.col, START.row)
+    hopper.reset(startCol(race?.me), START.row)
     stage.focus.x = (COLS - 1) / 2
     syncWorld()
   }
@@ -556,6 +614,8 @@ export function createEndlessGame(canvas, { challenge = null, timeLimit = null, 
   function move(direction, options) {
     if (gameOver) return
     if (!started) {
+      // A race starts when the countdown says so.
+      if (race) return
       started = true
       sfx.start()
     }
@@ -587,10 +647,19 @@ export function createEndlessGame(canvas, { challenge = null, timeLimit = null, 
     else if (hopper.row < cameraRow - rowsBehind() + 0.6) end('behind', 'fall')
   }
 
-  function groundUnderPlayer() {
-    const a = groundHeight(surfaceAt(Math.floor(hopper.x), Math.floor(hopper.y)))
-    const b = groundHeight(surfaceAt(Math.ceil(hopper.x), Math.ceil(hopper.y)))
-    return a + (b - a) * Math.max(hopper.x % 1, hopper.y % 1)
+  function groundUnder({ x, y }) {
+    const a = groundHeight(surfaceAt(Math.floor(x), Math.floor(y)))
+    const b = groundHeight(surfaceAt(Math.ceil(x), Math.ceil(y)))
+    return a + (b - a) * Math.max(x % 1, y % 1)
+  }
+
+  /** Once you are out, the camera goes to whoever is furthest and still in. */
+  function watchLeader(dt) {
+    watching += dt
+    if (watching < LAST_LOOK) return null
+    const leader = rivals.all().filter(({ out }) => !out).sort((a, b) => b.best - a.best)[0]
+    if (leader) cameraRow += (leader.hopper.y - cameraRow) * Math.min(1, dt * 3)
+    return leader
   }
 
   function updateTraffic(dt) {
@@ -609,20 +678,46 @@ export function createEndlessGame(canvas, { challenge = null, timeLimit = null, 
     })
   }
 
+  /** Move the traffic up to the moment every racer agrees on. */
+  function keepRaceTime() {
+    const behind = (performance.now() - race.startsAt) / 1000 + COUNTDOWN - clock
+    if (behind > 1) {
+      // This tab was asleep, so jump instead of replaying it all.
+      visible.forEach((_, index) => rows[index]?.traffic && skipLane(rows[index].traffic, behind))
+      flows.forEach((flow) => flow.shown && updateFlow(flow, behind))
+      crossings.forEach((crossing) => updateCrossing(crossing, behind))
+      clock += behind
+      return
+    }
+    const steps = Math.ceil(behind / 0.04)
+    for (let i = 0; i < steps; i += 1) updateTraffic(behind / steps)
+    if (!started && clock >= COUNTDOWN) {
+      started = true
+      sfx.start()
+    }
+  }
+
   function step(dt) {
     // A fixed run starts from the same moment, however long you read the rules.
-    if (started || seed == null || preview) updateTraffic(dt)
+    if (race) keepRaceTime()
+    else if (started || seed == null || preview) updateTraffic(dt)
     if (touring) {
       cameraRow += dt * TOUR_SPEED
       if (cameraRow > TOUR_ROWS) reset()
     }
     if (!gameOver) updatePlay(dt)
+    let subject = hopper
+    if (race) {
+      rivals.update(dt, groundUnder)
+      if (started && !gameOver) checkRace()
+      if (gameOver) subject = watchLeader(dt)?.hopper ?? hopper
+    }
     syncWorld()
     stage.focus.z = -(cameraRow + stage.view.rows * 0.2)
     const centre = (COLS - 1) / 2
-    const targetX = centre + (hopper.x - centre) * 0.6
+    const targetX = centre + (subject.x - centre) * 0.6
     stage.focus.x += (targetX - stage.focus.x) * Math.min(1, dt * 5)
-    stage.posePlayer(hopper, -hopper.y, -hopper.nudge.y, groundUnderPlayer(), dt)
+    stage.posePlayer(hopper, -hopper.y, -hopper.nudge.y, groundUnder(hopper), dt)
     stage.render(dt)
   }
 
@@ -635,8 +730,15 @@ export function createEndlessGame(canvas, { challenge = null, timeLimit = null, 
     action: () => move('forward'),
     reset,
     getHud: hud,
+    rivalHop: (id, data) => rivals.hop(id, data),
+    rivalPress: ({ row, at }) => pressedByRival(row, at),
+    rivalOut: (id, data) => rivals.out(id, data),
+    rivalLeave: (id) => rivals.leave(id),
+    /** Leave the race, for someone who has gone to do something else. */
+    giveUp: () => end('behind', 'fall'),
     destroy() {
       stop()
+      rivals?.destroy()
       ;[...visible.keys()].forEach(hideRow)
       stage.destroy()
     },
