@@ -44,9 +44,37 @@ button,
   flex-direction: column;
 }
 
+/* Phones count the space behind their toolbars in 100vh, which left some page
+   below the game to scroll to. Pinned to the visible screen, swipes only hop. */
 .app-shell.is-playing {
-  height: 100vh;
+  position: fixed;
+  inset: 0;
+  min-height: 0;
   overflow: hidden;
+  touch-action: none;
+}
+
+html:has(.is-playing) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.is-playing .page-transition {
+  position: relative;
+  min-height: 0;
+}
+
+.is-playing .play-page,
+.is-playing .game-stage {
+  position: absolute;
+  inset: 0;
+  height: auto;
+}
+
+/* Boxes with more text than fits still scroll. */
+.is-playing :is(.game-over-card, .trip-body, .race-board) {
+  touch-action: pan-y;
+  overscroll-behavior: contain;
 }
 
 .site-nav {
@@ -381,6 +409,7 @@ h2 {
   background: rgba(21, 27, 43, 0.92);
   border: 3px solid #0b0f18;
   padding: 10px 14px;
+  pointer-events: none;
 }
 
 .game-banner p {
@@ -545,7 +574,7 @@ h2 {
   display: none;
   position: absolute;
   right: 12px;
-  bottom: 16px;
+  bottom: max(16px, env(safe-area-inset-bottom));
   gap: 6px;
   flex-direction: column;
   align-items: center;
