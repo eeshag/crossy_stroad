@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowUp } from 'lucide-react'
 import { colorHex, NAME_LENGTH, RACE_ERRANDS, RACER_COLORS, RACES } from '../data/racers.js'
+import { clockText as storyTime, earlyText } from '../data/trip.js'
 import { sfx } from '../lib/audio.js'
 
 const PROBLEMS = {
@@ -14,8 +15,9 @@ const PROBLEMS = {
 const winText = (wins) => (wins === 1 ? '1 win' : `${wins} wins`)
 const clockText = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`
 
-/** How someone did: how far they got, or how many errands they ran. */
-function scoreText({ row, done, at, finished }, final) {
+/** How someone did: how far they got, their errands, or their time to spare. */
+function scoreText({ row, done, at, finished, spare, clock }, final) {
+  if (spare !== undefined) return finished ? earlyText(spare) : final ? 'No show' : storyTime(clock)
   if (done === undefined) return `${row * 20} ft`
   return final && finished ? clockText(at) : `${done}/${RACE_ERRANDS}`
 }
@@ -30,7 +32,7 @@ export function RaceList({ standings }) {
           <li key={id} className={out && !finished ? 'is-out' : undefined}>
             <i style={{ background: color }} />
             <span className={me ? 'is-me' : undefined}>{me ? 'You' : name}</span>
-            {out && <em>{finished ? 'Done' : 'Out'}</em>}
+            {out && !(finished && racer.spare !== undefined) && <em>{finished ? 'Done' : 'Out'}</em>}
             <strong>{scoreText(racer)}</strong>
           </li>
         )
@@ -153,6 +155,7 @@ function Outfit({ me, racers, name, onName, onColor }) {
 
 function winnerTitle(results) {
   const winners = results.filter(({ won }) => won)
+  if (!winners.length) return 'Nobody made it'
   if (winners.length > 1) return 'It is a tie'
   return winners[0].me ? 'You win' : `${winners[0].name} wins`
 }

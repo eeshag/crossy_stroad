@@ -36,6 +36,12 @@ export function clockText(minutes) {
   return `${((Math.floor(whole / 60) + 11) % 12) + 1}:${String(whole % 60).padStart(2, '0')}`
 }
 
+/** How a trip went, by how many minutes there were to spare. */
+export function earlyText(spare) {
+  if (!spare) return 'right on time'
+  return `${Math.abs(spare)} min ${spare > 0 ? 'early' : 'late'}`
+}
+
 const goHome = { label: 'Go back home', go: 'end:home' }
 
 const PAGES = {
@@ -276,10 +282,14 @@ export function endingFor({ story, ending }) {
   return story?.endings?.[ending] ?? ENDINGS[ending]
 }
 
-/** The job interview, or a daily challenge's story from stories.js. */
-export function startTrip(story = null) {
+/**
+ * The job interview, or a daily challenge's story from stories.js. In a `race`,
+ * nothing ends the trip early: being late or getting hit only costs you time.
+ */
+export function startTrip(story = null, race = false) {
   return {
     story,
+    race,
     page: story ? 'start' : 'home',
     clock: START,
     cash: 7,
@@ -325,7 +335,7 @@ function interviewEnding({ clock, muddy }) {
 
 /** Ends a trip with a deadline as soon as the deadline has passed. */
 function checkDeadline(trip) {
-  const late = trip.deadline !== null && trip.clock > trip.deadline
+  const late = !trip.race && trip.deadline !== null && trip.clock > trip.deadline
   // Anything but arriving has already ended it some other way.
   if (!late || (trip.ending && trip.ending !== 'won')) return trip
   return { ...trip, walk: null, ending: 'missed' }
@@ -367,7 +377,7 @@ export function getHit(trip, { elapsed, steps }) {
   const next = pass(trip, { walk: Math.floor(elapsed * PACE) + HIT_MINUTES })
   const hits = trip.hits + 1
   const hurt = { ...next, steps: trip.steps + steps, hits, muddy: true }
-  return hits >= MAX_HITS ? { ...hurt, walk: null, ending: 'ambulance' } : checkDeadline(hurt)
+  return hits >= MAX_HITS && !trip.race ? { ...hurt, walk: null, ending: 'ambulance' } : checkDeadline(hurt)
 }
 
 /** Pull the cord after passing this many stops, or pass them all. */

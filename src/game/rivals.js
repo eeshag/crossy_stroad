@@ -114,3 +114,47 @@ export function createRivals(stage, racers, startCol, startRow) {
     },
   }
 }
+
+/**
+ * People who come and go, on a walk whose rows count down the screen. friends()
+ * lists everyone, and each one in `walk` is shown wherever their `moves` lead.
+ */
+export function createWalkers(stage, friends, walk) {
+  const deltas = { forward: [0, -1], backward: [0, 1], left: [-1, 0], right: [1, 0] }
+  const shown = new Map()
+
+  function follow({ hopper }, { moves }) {
+    if (hopper.isHopping() || !moves.length) return
+    const { col, row } = moves.length > PATIENCE ? moves.splice(0).at(-1) : moves.shift()
+    const step = Object.keys(deltas).find((name) => hopper.col + deltas[name][0] === col && hopper.row + deltas[name][1] === row)
+    if (step) hopper.move(step)
+    else hopper.place(col, row)
+  }
+
+  return {
+    update(dt, ground) {
+      const here = new Map(friends().filter((friend) => friend.walk === walk).map((friend) => [friend.id, friend]))
+      shown.forEach(({ person }, id) => {
+        if (here.has(id)) return
+        person.remove()
+        shown.delete(id)
+      })
+      here.forEach((friend, id) => {
+        if (!shown.has(id)) {
+          if (!friend.moves.length) return
+          const hopper = createHopper({ deltas, canStand: () => true })
+          const { col, row } = friend.moves.splice(0).at(-1)
+          hopper.reset(col, row)
+          shown.set(id, { hopper, person: stage.addPerson(friend) })
+        }
+        const walker = shown.get(id)
+        follow(walker, friend)
+        walker.hopper.update(dt)
+        walker.person.pose(walker.hopper, walker.hopper.y, 0, ground(walker.hopper), dt)
+      })
+    },
+    destroy() {
+      shown.forEach(({ person }) => person.remove())
+    },
+  }
+}

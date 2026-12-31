@@ -9,6 +9,9 @@ const COLS = 150
 // Where you stand, with room to see down the road behind you.
 const STOP_X = 20
 const STOP_EVERY = 12
+// Friends in a race stand on the other side of the pole, this far apart.
+const FRIENDS_X = STOP_X + 1
+const FRIENDS_GAP = 1.3
 const BUS_SPEED = 4.4
 const LANES = 4
 const CURB = 1
@@ -67,15 +70,19 @@ function officePart(sign) {
  * is doing: "wait" (no bus), "parked", "leave", or "ride" to go along with it.
  * onPass(count) fires as a ridden bus goes by each stop. A `preview` has no
  * story over it, so the bus stays centered, and its ride starts over at the end.
+ * In a race, friends() lists the people who are in the same place, and `shirt`
+ * is your color.
  */
-export function createTripScene(canvas, { onPass = () => {}, dark = false, preview = false }) {
-  const stage = createStage(canvas, { minHeight: 11, minWidth: 9.5, maxWidth: 24, night: dark })
+export function createTripScene(canvas, { onPass = () => {}, dark = false, preview = false, friends = null, shirt }) {
+  const stage = createStage(canvas, { minHeight: 11, minWidth: 9.5, maxWidth: 24, night: dark, shirt })
   const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
   const bus = createVehicleMesh({ kind: 'bus', color: '#4A90D9', dir: 1 })
   bus.scale.setScalar(1.25)
   stage.scene.add(bus)
   // Stands in for a hopper, which is what the stage knows how to pose.
   const person = { x: STOP_X - 1, nudge: { x: 0, y: 0 }, facing: 0, lift: 0, stretch: 1, dead: null }
+  // Friends who have been here, by id. Each keeps the same spot.
+  const crowd = new Map()
   let meshes = []
   let lanes = []
   let look = null
@@ -180,6 +187,24 @@ export function createTripScene(canvas, { onPass = () => {}, dark = false, previ
     }
   }
 
+  /** Friends stand around until the bus comes, each hopping in their own time. */
+  function poseFriends(dt, ground) {
+    const here = friends?.() ?? []
+    const ids = new Set(here.map(({ id }) => id))
+    crowd.forEach(({ person }, id) => {
+      if (ids.has(id)) return
+      person.remove()
+      crowd.delete(id)
+    })
+    here.forEach((friend) => {
+      if (!crowd.has(friend.id)) crowd.set(friend.id, { person: stage.addPerson(friend) })
+      const beat = (clock + friend.spot * 0.9) % 3.2
+      const lift = beat < 0.25 && !calm ? Math.sin((beat / 0.25) * Math.PI) * 0.25 : 0
+      const pose = { ...person, x: FRIENDS_X + friend.spot * FRIENDS_GAP, lift }
+      crowd.get(friend.id).person.pose(pose, CURB, 0, ground, dt)
+    })
+  }
+
   function step(dt) {
     clock += dt
     lanes.forEach(({ lane }) => {
@@ -192,7 +217,9 @@ export function createTripScene(canvas, { onPass = () => {}, dark = false, previ
     person.lift = beat < 0.25 && !calm ? Math.sin((beat / 0.25) * Math.PI) * 0.25 : 0
     person.facing = act === 'leave' ? -Math.PI / 2 : 0
     const surface = LOOKS[look].near[0](0).surface
-    stage.posePlayer(person, CURB, 0, act === 'ride' ? -50 : groundHeight(surface), dt)
+    const ground = act === 'ride' ? -50 : groundHeight(surface)
+    stage.posePlayer(person, CURB, 0, ground, dt)
+    poseFriends(dt, ground)
     aim(Math.min(1, dt * 6))
     stage.render(dt)
   }
@@ -206,6 +233,7 @@ export function createTripScene(canvas, { onPass = () => {}, dark = false, previ
     },
     destroy() {
       stop.loop?.()
+      crowd.forEach(({ person: friend }) => friend.remove())
       clear()
       stage.destroy()
     },

@@ -119,12 +119,12 @@ export function GameProvider({ children }) {
     })
   }, [update])
 
-  const recordTrip = useCallback((trip, daily = null) => {
+  const recordTrip = useCallback((trip, daily = null, race = null) => {
     update((draft) => {
       const distance = trip.steps * FEET_PER_STEP
       const arrived = ['hired', 'grit', 'late', 'filled', 'won'].includes(trip.ending)
       // Only the job interview's endings are collected.
-      if (!daily) draft.trip.endings[trip.ending] = true
+      if (!daily && !race) draft.trip.endings[trip.ending] = true
       draft.stats.gamesPlayed += 1
       draft.stats.totalDistance += distance
       if (arrived) draft.stats.destinationsReached += 1
@@ -132,11 +132,11 @@ export function GameProvider({ children }) {
       if (daily && madeIt(trip)) finishDaily(draft, daily)
       draft.stats.recentScores = [
         {
-          mode: daily ? 'Daily Challenge' : 'Take the Bus',
+          mode: race ? 'Race' : daily ? 'Daily Challenge' : 'Take the Bus',
           score: clockText(trip.clock),
           distance,
           date: new Date().toISOString(),
-          label: daily?.name ?? ENDINGS[trip.ending].title,
+          label: race ?? daily?.name ?? ENDINGS[trip.ending].title,
         },
         ...draft.stats.recentScores,
       ].slice(0, 12)

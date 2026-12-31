@@ -26,4 +26,5 @@ export const RACE_ERRANDS = 5
 export const RACES = {
   endless: { name: 'Endless Stroad', text: 'Same street, same cars. Whoever gets furthest wins.' },
   errands: { name: 'Errand Run', text: `Same city, same ${RACE_ERRANDS} errands. First to finish wins. If you get hit, you go back to your last store.` },
+  bus: { name: 'Take the Bus', text: 'Same trip, your own choices. The clock only moves when you do. Most time to spare wins.' },
 }

@@ -31,9 +31,9 @@ export const isCode = (code) => code.length === CODE_LENGTH && [...code].every((
 /**
  * Join a room and stay in it, reconnecting if the line drops. `getOutfit`
  * returns { name, color }. Handlers: onReady(myId), onRoom({ racers, host,
- * phase, game, rounds }), onStart, onHop, onPress, onHit, onDone, onOut,
- * onFinale, onDrop() when a working connection is lost, and onProblem('waking' | 'offline' | 'full' |
- * 'elsewhere' | null).
+ * phase, game, rounds }), onStart, onHop, onPress, onHit, onDone, onTrip,
+ * onOut, onFinale, onDrop() when a working connection is lost, and
+ * onProblem('waking' | 'offline' | 'full' | 'elsewhere' | null).
  */
 export function openRoom(code, getOutfit, handlers) {
   let closed = false
@@ -75,6 +75,7 @@ export function openRoom(code, getOutfit, handlers) {
     press: handlers.onPress,
     hit: handlers.onHit,
     done: handlers.onDone,
+    trip: handlers.onTrip,
     out: handlers.onOut,
   }
 
@@ -117,6 +118,7 @@ export function openRoom(code, getOutfit, handlers) {
     press: (data) => send('press', data),
     hit: (data) => send('hit', data),
     done: (data) => send('done', data),
+    trip: (data) => send('trip', data),
     out: (data) => send('out', data),
     close() {
       send('bye')

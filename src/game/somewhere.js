@@ -7,6 +7,7 @@ import { storePart } from './grid/stores.js'
 import { createLocalCars } from './localCars.js'
 import { createBubbleMesh, createGoalMesh, createRowMesh, createVehicleMesh, groundHeight } from './models.js'
 import { createPlazaLife } from './plazaLife.js'
+import { createWalkers } from './rivals.js'
 import { createStage, runLoop, screenAngle } from './stage.js'
 import { createLane, flowHits, laneDirection, laneHits, laneLines, updateLane } from './traffic.js'
 import { buildGeometry, voxelMaterial } from './voxel.js'
@@ -94,9 +95,10 @@ function roadLayout(map) {
 
 /**
  * A walk across a map. Scenarios with `build` get a new map every try.
- * With a `seed`, every try has the same cars at the same moment.
+ * With a `seed`, every try has the same cars at the same moment. In a race,
+ * `race` is { walk, friends, color, onHop }: see createWalkers in rivals.js.
  */
-export function createSomewhereGame(canvas, { scenario, seed = null }) {
+export function createSomewhereGame(canvas, { scenario, seed = null, race = null }) {
   const { spots = {}, shops = {}, flows = {}, utopia = false } = scenario
   const errands = Object.keys(spots).filter((mark) => spots[mark].errand)
   // The tram is one more nice thing.
@@ -108,7 +110,8 @@ export function createSomewhereGame(canvas, { scenario, seed = null }) {
   let goals
   let stops
   let roads
-  const stage = createStage(canvas, { minHeight: scenario.viewHeight ?? 11.5, night: scenario.dark })
+  const stage = createStage(canvas, { minHeight: scenario.viewHeight ?? 11.5, night: scenario.dark, shirt: race?.color })
+  const walkers = race && createWalkers(stage, race.friends, race.walk)
   let meshes = []
   let cells
   let goalMeshes = []
@@ -507,7 +510,10 @@ export function createSomewhereGame(canvas, { scenario, seed = null }) {
   const hopper = createHopper({
     deltas: { forward: [0, -1], backward: [0, 1], left: [-1, 0], right: [1, 0] },
     canStand: (col, row) => Boolean(cellAt(col, row)) && !cellAt(col, row).solid && !carAt(col, row),
-    onHop: () => sfx.hop(),
+    onHop: (col, row) => {
+      sfx.hop()
+      race?.onHop({ col, row })
+    },
     onBump(col, row) {
       if (!talkTo(col, row)) sfx.bump()
     },
@@ -536,6 +542,7 @@ export function createSomewhereGame(canvas, { scenario, seed = null }) {
     cause = 'default'
     spawnTraffic()
     hopper.reset(start.col, start.row)
+    race?.onHop(start)
     aimCamera(1)
   }
 
@@ -596,11 +603,11 @@ export function createSomewhereGame(canvas, { scenario, seed = null }) {
     if (lane && laneHits(lane, hopper.x)) end(scenario.parkingLevel ? 'parking' : 'stroad', 'hit')
   }
 
-  function groundUnderPlayer() {
+  function groundUnder({ x, y }) {
     const height = (col, row) => groundHeight(cellAt(col, row)?.surface)
-    const a = height(Math.floor(hopper.x), Math.floor(hopper.y))
-    const b = height(Math.ceil(hopper.x), Math.ceil(hopper.y))
-    return a + (b - a) * Math.max(hopper.x % 1, hopper.y % 1)
+    const a = height(Math.floor(x), Math.floor(y))
+    const b = height(Math.ceil(x), Math.ceil(y))
+    return a + (b - a) * Math.max(x % 1, y % 1)
   }
 
   function step(dt) {
@@ -626,7 +633,8 @@ export function createSomewhereGame(canvas, { scenario, seed = null }) {
       mesh.rotation.y = clock * 1.6
     })
     aimCamera(Math.min(1, dt * 5))
-    stage.posePlayer(hopper, hopper.y, hopper.nudge.y, groundUnderPlayer(), dt)
+    stage.posePlayer(hopper, hopper.y, hopper.nudge.y, groundUnder(hopper), dt)
+    walkers?.update(dt, groundUnder)
     stage.render(dt)
   }
 
@@ -640,6 +648,7 @@ export function createSomewhereGame(canvas, { scenario, seed = null }) {
     getHud: hud,
     destroy() {
       stop()
+      walkers?.destroy()
       clearWorld()
       stage.destroy()
     },

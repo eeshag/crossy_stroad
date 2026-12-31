@@ -2,18 +2,21 @@ import { useCallback, useEffect, useRef } from 'react'
 import { createTripScene } from '../game/tripScene.js'
 import GameCanvas from './GameCanvas.jsx'
 
-/** The 3D road behind the story. A new `id` replays the scene. */
-export default function TripScene({ id, scene, dark = false, onPass }) {
+/**
+ * The 3D road behind the story. A new `id` replays the scene. In a race,
+ * friends() lists who is standing here with you, and `shirt` is your color.
+ */
+export default function TripScene({ id, scene, dark = false, onPass, friends, shirt }) {
   const view = useRef(null)
-  const latest = useRef({ scene, onPass })
+  const latest = useRef({ scene, onPass, friends })
 
   const create = useCallback((canvas) => {
-    view.current = createTripScene(canvas, { dark, onPass: (count) => latest.current.onPass(count) })
+    view.current = createTripScene(canvas, { dark, shirt, onPass: (count) => latest.current.onPass(count), friends: () => latest.current.friends?.() ?? [] })
     return view.current
-  }, [dark])
+  }, [dark, shirt])
 
   useEffect(() => {
-    latest.current = { scene, onPass }
+    latest.current = { scene, onPass, friends }
   })
 
   useEffect(() => {

@@ -8,6 +8,7 @@ import {
   canPick,
   choose,
   clockText,
+  earlyText,
   endingFor,
   ENDINGS,
   finishWalk,
@@ -90,7 +91,7 @@ function WalkOverlay({ trip, hud, reset, onHit, onArrive, onLate }) {
   // A crash is already on the clock by the time this is drawn.
   const clock = trip.clock + (down ? 0 : (hud?.elapsed ?? 0) * PACE)
   const left = MAX_HITS - trip.hits
-  const late = trip.deadline !== null && !over && clock >= trip.deadline + 1
+  const late = !trip.race && trip.deadline !== null && !over && clock >= trip.deadline + 1
 
   useEffect(() => {
     if (late) onLate(hud)
@@ -113,8 +114,8 @@ function WalkOverlay({ trip, hud, reset, onHit, onArrive, onLate }) {
           <h2>The driver did not see you</h2>
           <div className="trip-body">
             <p>
-              You lose 15 minutes and some skin. You can take {left === 1 ? 'no more' : 'one more'} of these before somebody calls an
-              ambulance.
+              You lose 15 minutes and some skin.
+              {!trip.race && ` You can take ${left === 1 ? 'no more' : 'one more'} of these before somebody calls an ambulance.`}
             </p>
             <button type="button" className="trip-choice" onClick={reset}>
               Get up and try again
@@ -145,7 +146,7 @@ function RideControls({ stops, passed, onPull }) {
   )
 }
 
-function Story({ trip, daily, passed, onChoose, onPull }) {
+function Story({ trip, daily, passed, ready, onChoose, onPull }) {
   const page = pageFor(trip)
   return (
     <section className="trip-card" key={`${trip.page}-${trip.clock}`} aria-live="polite">
@@ -162,7 +163,7 @@ function Story({ trip, daily, passed, onChoose, onPull }) {
           const possible = canPick(trip, choice)
           const price = choice.cost ? `$${choice.cost}` : null
           return (
-            <button key={choice.label} type="button" className="trip-choice" disabled={!possible} onClick={() => onChoose(choice)}>
+            <button key={choice.label} type="button" className="trip-choice" disabled={!possible || !ready} onClick={() => onChoose(choice)}>
               <kbd>{i + 1}</kbd>
               <span>{choice.label}</span>
               <em>{possible ? [choice.note, price].filter(Boolean).join(', ') : `${price}, you have $${trip.cash}`}</em>
@@ -247,6 +248,24 @@ function Ending({ trip, daily, found, onRestart }) {
   )
 }
 
+/** In a race, how it went for you while the others are still at it. */
+function RaceEnding({ trip }) {
+  const spare = trip.deadline - trip.clock
+  const won = trip.ending === 'won'
+  const { title, text } = endingFor(won && spare < 0 ? { ...trip, ending: 'missed' } : trip)
+  return (
+    <section className="trip-card" aria-live="polite">
+      <h1>{title}</h1>
+      <div className="trip-body">
+        <p>
+          <strong>{won ? `You got there at ${clockText(trip.clock)}, ${earlyText(spare)}.` : 'You did not get there, so this one does not count.'}</strong>
+        </p>
+        <p>{text}</p>
+      </div>
+    </section>
+  )
+}
+
 const ENDING_SCENES = {
   bench: { look: 'strip', act: 'wait' },
   gym: { look: 'strip', act: 'wait' },
@@ -257,26 +276,35 @@ const ENDING_SCENES = {
   missed: { look: 'strip', act: 'leave' },
 }
 
-/** A choose-your-own-adventure bus trip where you walk the walks yourself. */
-export default function PlayBus({ daily = null }) {
+/**
+ * A choose-your-own-adventure bus trip where you walk the walks yourself.
+ * BusRace.jsx passes `race`: { seed, story, color, ready, over, out, friends,
+ * onTrip, onHop }. Its children are drawn on top.
+ */
+export default function PlayBus({ daily = null, race = null, children }) {
   const { state, recordTrip } = useGame()
-  const [trip, setTrip] = useState(() => startTrip(daily?.rules.story))
+  const [trip, setTrip] = useState(() => startTrip(race?.story ?? daily?.rules.story, Boolean(race)))
   const [passed, setPassed] = useState(0)
   const { ending, walk } = trip
   const found = ending ? { ...state.trip.endings, [ending]: true } : state.trip.endings
 
+  const onTrip = race?.onTrip
+  // Out of the race, or the results are up: nothing left to do but look.
+  const watching = Boolean(race && (race.over || (race.out && !ending)))
+
   const update = useCallback((next) => {
     setPassed(0)
     setTrip(next)
+    onTrip?.(next)
     if (next.ending) {
-      recordTrip(next, daily)
+      if (!onTrip) recordTrip(next, daily)
       if (madeIt(next)) sfx.win()
       else sfx.bump()
     }
-  }, [recordTrip, daily])
+  }, [recordTrip, daily, onTrip])
 
   const pick = (choice) => {
-    if (!canPick(trip, choice)) return
+    if (!canPick(trip, choice) || watching || race?.ready === false) return
     if (choice.cost) sfx.bus()
     else sfx.click()
     update(choose(trip, choice))
@@ -288,7 +316,7 @@ export default function PlayBus({ daily = null }) {
   }
 
   const onPass = (count) => {
-    if (!pageFor(trip).stops || ending) return
+    if (!pageFor(trip).stops || ending || watching) return
     // Riding past the last stop decides for you.
     if (count >= pageFor(trip).stops.length - 1) update(leaveBus(trip, count))
     else setPassed(count)
@@ -320,8 +348,8 @@ export default function PlayBus({ daily = null }) {
   if (walk) {
     return (
       <div className="play-page">
-        <GameStage id={walk.id} createGame={(canvas) => createSomewhereGame(canvas, { scenario: { ...WALKS[walk.id], timeLimit: Infinity, dark: trip.story?.dark }, seed: daily?.seed })}>
-          {({ hud, reset }) => (
+        <GameStage id={walk.id} createGame={(canvas) => createSomewhereGame(canvas, { scenario: { ...WALKS[walk.id], timeLimit: Infinity, dark: trip.story?.dark }, seed: race?.seed ?? daily?.seed, race: race && { walk: walk.id, friends: race.friends, color: race.color, onHop: race.onHop } })}>
+          {({ hud, reset }) => !watching && (
             <WalkOverlay
               trip={trip}
               hud={hud}
@@ -332,23 +360,30 @@ export default function PlayBus({ daily = null }) {
             />
           )}
         </GameStage>
+        {children}
       </div>
     )
   }
 
+  // Whoever has arrived waits together at the end.
+  const place = ending === 'won' ? 'arrived' : (ending ?? trip.page)
+  const friends = () => race.friends().filter((friend) => friend.page === place && !friend.walk)
   const sign = trip.story?.sign
   const scene = ending ? (ENDING_SCENES[ending] ?? { look: 'office', act: 'wait', sign }) : pageFor(trip).scene
   return (
     <div className="play-page">
       <div className="game-stage">
-        <TripScene id={`${ending ?? trip.page}-${trip.clock}`} scene={scene} dark={trip.story?.dark} onPass={onPass} />
-        <Status trip={trip} />
-        {ending ? (
+        <TripScene id={`${ending ?? trip.page}-${trip.clock}`} scene={scene} dark={trip.story?.dark} onPass={onPass} friends={race ? friends : undefined} shirt={race?.color} />
+        {!race?.over && <Status trip={trip} />}
+        {watching ? null : ending && race ? (
+          <RaceEnding trip={trip} />
+        ) : ending ? (
           <Ending trip={trip} daily={daily} found={found} onRestart={restart} />
         ) : (
-          <Story trip={trip} daily={daily} passed={passed} onChoose={pick} onPull={pull} />
+          <Story trip={trip} daily={daily} passed={passed} ready={race?.ready !== false} onChoose={pick} onPull={pull} />
         )}
       </div>
+      {children}
     </div>
   )
 }

@@ -1,3 +1,4 @@
+import { diceFor } from '../lib/dice.js'
 import { clockText, nextIn } from './trip.js'
 
 // The bus trips behind the daily challenges. Each one is its own story, told
@@ -693,3 +694,10 @@ const wedding = {
 }
 
 export const STORIES = { court, iceCream, flight, chair, fieldTrip, hearing, nightShift, wedding }
+
+/** The story for each round in a room, with no repeats until they run out. */
+export function raceStory(code, round) {
+  const dice = diceFor(code)('stories')
+  const order = Object.values(STORIES).map((story) => [dice.random(), story]).sort((a, b) => a[0] - b[0])
+  return order[(round - 1) % order.length][1]
+}

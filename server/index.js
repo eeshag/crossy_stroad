@@ -38,6 +38,9 @@ const pose = (how) => (how === 'hit' || how === 'fall' ? how : null)
 // Errands in a race, and the most milliseconds one can take. See src/data/racers.js.
 const ERRANDS = 5
 const LONGEST = 1e6
+// Pages of a bus trip, which are only ever compared, never shown.
+const PAGE = /^[a-zA-Z]{1,24}$/
+const isPage = (value) => typeof value === 'string' && PAGE.test(value)
 
 // What racers may tell each other in each game. Only these fields are passed on.
 const RELAYED = {
@@ -53,11 +56,18 @@ const RELAYED = {
     done: ({ round, done, at }) => whole(done, ERRANDS) && whole(at, LONGEST) && { round, done, at },
     out: ({ round, done, at, x, y, how }) => whole(done, ERRANDS) && whole(at, LONGEST) && finite(x, y) && { round, done, at, x, y, how: pose(how) },
   },
+  bus: {
+    trip: ({ round, page, walk, clock }) => isPage(page) && (walk === null || isPage(walk)) && whole(clock, 1e5) && { round, page, walk, clock },
+    hop: ({ round, row, col }) => near(row, col) && { round, row, col },
+    out: ({ round, arrived, spare, at }) => typeof arrived === 'boolean' && near(spare) && whole(at, LONGEST) && { round, arrived, spare, at },
+  },
 }
-// How well someone did, and for a tie, how many milliseconds it took.
+// How well someone did, and for a tie, how many milliseconds it took. Nothing
+// at all means they cannot win.
 const RESULT = {
   endless: ({ best }) => ({ best, at: 0 }),
   errands: ({ done, at }) => ({ best: done, at }),
+  bus: ({ arrived, spare, at }) => (arrived ? { best: spare, at } : null),
 }
 
 function send(person, message) {
@@ -219,7 +229,8 @@ function receive(person, message) {
     tellAll(room, { type: message.type, from: person.record.id, ...data }, person)
     if (message.type !== 'out') return
     person.racing = false
-    room.best.set(person.record.id, RESULT[room.game](data))
+    const result = RESULT[room.game](data)
+    if (result) room.best.set(person.record.id, result)
     finish(room)
     tellRoster(room)
   }

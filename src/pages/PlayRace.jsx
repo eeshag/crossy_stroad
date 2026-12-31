@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Navigate, useParams } from 'react-router-dom'
 import GameCanvas from '../components/GameCanvas.jsx'
+import BusRace from '../components/BusRace.jsx'
 import Finale from '../components/Finale.jsx'
 import GameStage from '../components/GameStage.jsx'
 import { ErrandRaceNotes, RaceBoard, RaceList } from '../components/RaceParts.jsx'
 import { useGame } from '../context/GameContext.jsx'
 import { colorHex, RACER_COLORS, randomName } from '../data/racers.js'
+import { raceStory } from '../data/stories.js'
 import { createEndlessGame } from '../game/endless.js'
 import { createErrandGame } from '../game/errands.js'
 import { COUNTDOWN } from '../game/rivals.js'
+import { createTripScene } from '../game/tripScene.js'
 import { sfx } from '../lib/audio.js'
 import { isCode, newCode, openRoom } from '../lib/room.js'
 
@@ -16,6 +19,14 @@ import { isCode, newCode, openRoom } from '../lib/room.js'
 const AWAY_LIMIT = 10
 
 const GAMES = { endless: createEndlessGame, errands: createErrandGame }
+/** Something to look at behind the lobby. */
+function createPreview(canvas, game, code) {
+  if (game !== 'bus') return GAMES[game](canvas, { seed: code, preview: true })
+  const scene = createTripScene(canvas, { preview: true })
+  scene.show({ look: 'strip', act: 'ride' })
+  return scene
+}
+
 const EMPTY = { game: 'endless', racers: [], host: null, phase: 'lobby', rounds: 0 }
 
 /** Watches a race from inside the game stage, and says when it is over. */
@@ -68,7 +79,7 @@ function RaceOverlay({ game, hud, me, onOver }) {
 }
 
 function Room({ code }) {
-  const { state, setName, recordEndless, recordErrands } = useGame()
+  const { state, setName, recordEndless, recordErrands, recordTrip } = useGame()
   const [me, setMe] = useState(null)
   const [room, setRoom] = useState(EMPTY)
   const [finale, setFinale] = useState(null)
@@ -91,6 +102,7 @@ function Room({ code }) {
       game,
       round,
       seed,
+      story: game === 'bus' ? raceStory(code, round) : null,
       startsAt: performance.now() + COUNTDOWN * 1000,
       racers: entrants.map(({ id, name, color }) => ({ id, name, color: colorHex(color) })),
     }
@@ -98,7 +110,7 @@ function Room({ code }) {
     setRace(next)
     setResults(null)
     setFinale(null)
-  }, [])
+  }, [code])
 
   useEffect(() => {
     const live = (data) => (data.round === raceRef.current?.round ? gameRef.current : null)
@@ -140,6 +152,7 @@ function Room({ code }) {
       onPress: (data) => live(data)?.rivalPress(data),
       onHit: (data) => live(data)?.rivalHit(data.from, data),
       onDone: (data) => live(data)?.rivalDone(data.from, data),
+      onTrip: (data) => live(data)?.rivalTrip(data.from, data),
       onOut: (data) => live(data)?.rivalOut(data.from, data),
     })
     roomRef.current = line
@@ -172,14 +185,25 @@ function Room({ code }) {
 
   const onOver = useCallback((hud) => {
     setResults(hud.standings)
+    const label = hud.standings.find((racer) => racer.me).won ? 'Won a race' : 'Lost a race'
+    if (hud.trip) {
+      recordTrip(hud.trip, null, label)
+      return
+    }
     const record = raceRef.current?.game === 'errands' ? recordErrands : recordEndless
-    record({ ...hud, mode: 'Race', label: hud.standings.find((racer) => racer.me).won ? 'Won a race' : 'Lost a race' })
-  }, [recordEndless, recordErrands])
+    record({ ...hud, mode: 'Race', label })
+  }, [recordEndless, recordErrands, recordTrip])
 
   // The server only listens to the host for these: start, game, lobby and end.
   const ask = (what, data) => {
     sfx.click()
     roomRef.current?.[what](data)
+  }
+
+  /** Someone may have left between the start and now. */
+  const dropAbsent = (game) => {
+    const present = new Set(racersRef.current.map(({ id }) => id))
+    raceRef.current?.racers.forEach(({ id }) => present.has(id) || game.rivalLeave(id))
   }
 
   const create = (canvas) => {
@@ -190,8 +214,7 @@ function Room({ code }) {
       race: { me, racers: entrants, startsAt, onHop: send('hop'), onPress: send('press'), onHit: send('hit'), onDone: send('done'), onOut: send('out') },
     })
     gameRef.current = game
-    const present = new Set(racersRef.current.map(({ id }) => id))
-    entrants.forEach(({ id }) => present.has(id) || game.rivalLeave(id))
+    dropAbsent(game)
     return game
   }
 
@@ -204,6 +227,46 @@ function Room({ code }) {
   }
 
   const running = race && !results
+  const board = !running && (
+    <RaceBoard
+      me={me}
+      room={room}
+      problem={problem}
+      results={results}
+      name={draft}
+      onName={(name) => {
+        setDraft(name)
+        setName(name)
+        outfit.current.name = name
+        roomRef.current?.dress({ name })
+      }}
+      onColor={(color) => {
+        sfx.click()
+        roomRef.current?.dress({ color })
+      }}
+      onAsk={ask}
+    />
+  )
+
+  if (race?.game === 'bus') {
+    return (
+      <BusRace
+        key={race.seed}
+        race={race}
+        me={me}
+        over={!running}
+        onSend={(type, data) => roomRef.current?.[type]({ ...data, round: race.round })}
+        onGame={(game) => {
+          gameRef.current = game
+          if (game) dropAbsent(game)
+        }}
+        onOver={onOver}
+      >
+        {board}
+      </BusRace>
+    )
+  }
+
   return (
     <div className="play-page">
       {race ? (
@@ -212,29 +275,10 @@ function Room({ code }) {
         </GameStage>
       ) : (
         <div className="game-stage">
-          <GameCanvas key={room.game} id={`${code} ${room.game}`} className="game-canvas" label="Where you will race" create={(canvas) => GAMES[room.game](canvas, { seed: code, preview: true })} />
+          <GameCanvas key={room.game} id={`${code} ${room.game}`} className="game-canvas" label="Where you will race" create={(canvas) => createPreview(canvas, room.game, code)} />
         </div>
       )}
-      {!running && (
-        <RaceBoard
-          me={me}
-          room={room}
-          problem={problem}
-          results={results}
-          name={draft}
-          onName={(name) => {
-            setDraft(name)
-            setName(name)
-            outfit.current.name = name
-            roomRef.current?.dress({ name })
-          }}
-          onColor={(color) => {
-            sfx.click()
-            roomRef.current?.dress({ color })
-          }}
-          onAsk={ask}
-        />
-      )}
+      {board}
     </div>
   )
 }
