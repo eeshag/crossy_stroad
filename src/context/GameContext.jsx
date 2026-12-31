@@ -103,14 +103,15 @@ export function GameProvider({ children }) {
     update((draft) => {
       draft.stats.gamesPlayed += 1
       draft.stats.totalDistance += result.distance ?? 0
-      draft.errands.best = Math.max(draft.errands.best, result.score ?? 0)
+      // Races let you keep going after a hit, so they do not count as a best.
+      if (!result.label) draft.errands.best = Math.max(draft.errands.best, result.score ?? 0)
       draft.stats.recentScores = [
         {
-          mode: 'Errand Run',
+          mode: result.mode ?? 'Errand Run',
           score: result.score ?? 0,
           distance: result.distance ?? 0,
           date: new Date().toISOString(),
-          label: 'Errands finished',
+          label: result.label ?? 'Errands finished',
         },
         ...draft.stats.recentScores,
       ].slice(0, 12)

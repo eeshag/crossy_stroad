@@ -15,13 +15,25 @@ export function newCode() {
   return [...bytes].map((byte) => LETTERS[byte % LETTERS.length]).join('')
 }
 
+const keyName = (code) => `crossy-stroad-race-${code}`
+
+/** Gets your wins back if you reload or lose signal. Only this tab has it. */
+function savedKey(code) {
+  try {
+    return sessionStorage.getItem(keyName(code)) ?? undefined
+  } catch {
+    return undefined
+  }
+}
+
 export const isCode = (code) => code.length === CODE_LENGTH && [...code].every((letter) => LETTERS.includes(letter))
 
 /**
  * Join a room and stay in it, reconnecting if the line drops. `getOutfit`
- * returns { name, color }. Handlers: onReady(myId), onRacers(list), onStart,
- * onHop, onPress, onOut, onDrop() when a working connection is lost, and
- * onProblem('waking' | 'offline' | 'full' | null).
+ * returns { name, color }. Handlers: onReady(myId), onRoom({ racers, host,
+ * phase, game, rounds }), onStart, onHop, onPress, onHit, onDone, onOut,
+ * onFinale, onDrop() when a working connection is lost, and onProblem('waking' | 'offline' | 'full' |
+ * 'elsewhere' | null).
  */
 export function openRoom(code, getOutfit, handlers) {
   let closed = false
@@ -29,42 +41,54 @@ export function openRoom(code, getOutfit, handlers) {
   let trying = performance.now()
   let ready = false
   let retry = null
-  let full = false
+  let turnedAway = false
+  let key = savedKey(code)
 
   const send = (type, data) => {
     if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type, ...data }))
   }
 
   const receive = {
-    you: ({ id }) => {
+    you: ({ id, key: mine }) => {
+      key = mine
+      try {
+        sessionStorage.setItem(keyName(code), mine)
+      } catch {
+        // Private browsing: a reload starts over with no wins.
+      }
       ready = true
       handlers.onProblem(null)
       handlers.onReady(id)
     },
-    racers: ({ racers }) => handlers.onRacers(racers),
+    racers: handlers.onRoom,
+    finale: handlers.onFinale,
     // Told in a message, because Render is slow to pass on a closed connection.
     no: ({ reason }) => {
-      if (reason !== 'full') return
-      full = true
-      handlers.onProblem('full')
+      if (reason !== 'full' && reason !== 'elsewhere') return
+      turnedAway = true
+      ready = false
+      handlers.onDrop()
+      handlers.onProblem(reason)
     },
     start: handlers.onStart,
     hop: handlers.onHop,
     press: handlers.onPress,
+    hit: handlers.onHit,
+    done: handlers.onDone,
     out: handlers.onOut,
   }
 
   function connect() {
     const line = new WebSocket(SERVER)
     socket = line
-    line.onopen = () => send('join', { code, ...getOutfit() })
+    line.onopen = () => send('join', { code, key, ...getOutfit() })
     line.onmessage = ({ data }) => {
       if (closed || line !== socket) return
       const message = JSON.parse(data)
       receive[message.type]?.(message)
     }
     line.onclose = () => {
-      if (closed || full) return
+      if (closed || turnedAway) return
       if (ready) {
         ready = false
         trying = performance.now()
@@ -75,7 +99,7 @@ export function openRoom(code, getOutfit, handlers) {
   }
 
   const watch = setInterval(() => {
-    if (ready || full) return
+    if (ready || turnedAway) return
     const waited = performance.now() - trying
     if (waited > SLOW) handlers.onProblem(waited > GIVE_UP ? 'offline' : 'waking')
   }, 1000)
@@ -85,9 +109,14 @@ export function openRoom(code, getOutfit, handlers) {
 
   return {
     start: () => send('start'),
+    game: (game) => send('game', { game }),
+    lobby: () => send('lobby'),
+    end: () => send('end'),
     dress: (changes) => send('dress', changes),
     hop: (data) => send('hop', data),
     press: (data) => send('press', data),
+    hit: (data) => send('hit', data),
+    done: (data) => send('done', data),
     out: (data) => send('out', data),
     close() {
       send('bye')

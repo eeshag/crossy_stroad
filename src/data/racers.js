@@ -18,3 +18,12 @@ const NAMES = ['Jaywalker', 'Curb Fan', 'Bus Rider', 'On Foot', 'No License', 'C
 export const randomName = () => NAMES[Math.floor(Math.random() * NAMES.length)]
 
 export const colorHex = (id) => (RACER_COLORS.find((color) => color.id === id) ?? RACER_COLORS[0]).hex
+
+/** Errands in a race; the server has the same number. */
+export const RACE_ERRANDS = 5
+
+/** What a room can race at. The ids are the server's too. */
+export const RACES = {
+  endless: { name: 'Endless Stroad', text: 'Same street, same cars. Whoever gets furthest wins.' },
+  errands: { name: 'Errand Run', text: `Same city, same ${RACE_ERRANDS} errands. First to finish wins. If you get hit, you go back to your last store.` },
+}

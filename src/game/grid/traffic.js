@@ -25,6 +25,7 @@ const CLEARANCE = 0.8
 const BUTTON_CLEAR = 1.3
 const BUTTON_WALK = 2
 const BUTTON_AFTER = 0.5
+const BUTTON_HOLD = BUTTON_CLEAR + BUTTON_WALK + BUTTON_AFTER
 // The walk signal starts flashing this long before the parallel green ends.
 const FLASH = 2.2
 const CYCLE = (GREEN + CLEARANCE) * 2
@@ -51,40 +52,53 @@ const HEADING = { h: { 1: 0, '-1': Math.PI }, v: { 1: Math.PI / 2, '-1': -Math.P
 
 export function createGridTraffic({ seed, city, dice = () => looseDice, onAdd, onRemove, onWalk }) {
   const lanes = new Map()
-  // Push-button intersections, by origin: how long each has held its lights.
+  // Push-button intersections, by origin: when each was pressed, and the holds
+  // that led to. Worked out from the presses alone, so that everyone in a race
+  // agrees, however late they hear about one.
   const buttons = new Map()
   let clock = 0
   let settings = { speed: 2.6, density: 1.3, pickupSize: 0 }
   // Cars past the stop line at each intersection, as { car, lane, edge }.
   let boxes = new Map()
 
+  /** The hold that is on right now, if any. */
+  const holdAt = (button) => button?.holds.find(({ start }) => clock >= start && clock < start + BUTTON_HOLD)
+  /** The press that is waiting for the lights to change, if any. */
+  const waitingAt = (button) => button?.holds.find(({ at, start }) => clock >= at && clock < start)
+  const offsetOf = (x, y) => noise(x, y, 5, seed) * CYCLE
+
   function localTime(x, y) {
-    return clock + noise(x, y, 5, seed) * CYCLE - (buttons.get(`${x},${y}`)?.held ?? 0)
+    const holds = buttons.get(`${x},${y}`)?.holds ?? []
+    const held = holds.reduce((sum, { start }) => sum + Math.min(BUTTON_HOLD, Math.max(0, clock - start)), 0)
+    return clock + offsetOf(x, y) - held
   }
 
   /** Requests are served when the lights would next have changed. */
-  function updateButtons(dt) {
-    buttons.forEach((button) => {
-      if (button.hold > 0) {
-        const walking = button.hold - BUTTON_AFTER <= BUTTON_WALK
-        button.hold -= dt
-        button.held += dt
-        if (!walking && button.hold - BUTTON_AFTER <= BUTTON_WALK) onWalk?.()
-        return
-      }
-      if (!button.asked) return
-      const phase = Math.floor(localTime(button.x, button.y) / (CYCLE / 2))
-      if (phase === button.phase) return
-      button.asked = false
-      button.hold = BUTTON_CLEAR + BUTTON_WALK + BUTTON_AFTER
+  function planHolds(button) {
+    const half = CYCLE / 2
+    let busy = -1
+    button.holds = []
+    button.presses.sort((a, b) => a - b)
+    button.presses.forEach((at) => {
+      if (at < busy) return
+      const local = at + offsetOf(button.x, button.y) - button.holds.length * BUTTON_HOLD
+      const start = at + (Math.floor(local / half) + 1) * half - local
+      busy = start + BUTTON_HOLD
+      button.holds.push({ at, start })
+    })
+  }
+
+  function announceWalks(dt) {
+    buttons.forEach(({ holds }) => {
+      if (holds.some(({ start }) => clock >= start + BUTTON_CLEAR && clock - dt < start + BUTTON_CLEAR)) onWalk?.()
     })
   }
 
   /** Signal state for the intersection whose lowest road tile is x, y. */
   function signalAt(x, y) {
-    const button = buttons.get(`${x},${y}`)
-    if (button?.hold > 0) {
-      const walkLeft = button.hold - BUTTON_AFTER
+    const hold = holdAt(buttons.get(`${x},${y}`))
+    if (hold) {
+      const walkLeft = hold.start + BUTTON_HOLD - clock - BUTTON_AFTER
       const walk = walkLeft > 0 && walkLeft <= BUTTON_WALK
       return { axis: null, yellow: true, flashing: false, walk, walkLeft }
     }
@@ -356,17 +370,20 @@ export function createGridTraffic({ seed, city, dice = () => looseDice, onAdd, o
     /** 'idle', 'wait', or 'walk' for a push-button intersection. */
     buttonState(x, y) {
       const button = buttons.get(`${x},${y}`)
-      if (button?.hold > 0) return signalAt(x, y).walk ? 'walk' : button.hold > BUTTON_AFTER ? 'wait' : 'idle'
-      return button?.asked ? 'wait' : 'idle'
+      if (!holdAt(button)) return waitingAt(button) ? 'wait' : 'idle'
+      const { walk, walkLeft } = signalAt(x, y)
+      if (walk) return 'walk'
+      return walkLeft > 0 ? 'wait' : 'idle'
     },
 
-    pressButton(x, y) {
+    /** Someone else in the race pressed it `at` a moment on the shared clock. */
+    pressButton(x, y, at = null) {
       const key = `${x},${y}`
-      if (!buttons.has(key)) buttons.set(key, { x, y, asked: false, hold: 0, held: 0, phase: 0 })
-      const button = buttons.get(key)
-      if (button.asked || button.hold > 0) return false
-      button.asked = true
-      button.phase = Math.floor(localTime(x, y) / (CYCLE / 2))
+      const button = buttons.get(key) ?? { x, y, presses: [], holds: [] }
+      if (at === null && (holdAt(button) || waitingAt(button))) return false
+      buttons.set(key, button)
+      button.presses.push(at ?? clock)
+      planHolds(button)
       return true
     },
 
@@ -410,7 +427,7 @@ export function createGridTraffic({ seed, city, dice = () => looseDice, onAdd, o
 
     update(dt, x, y) {
       clock += dt
-      updateButtons(dt)
+      announceWalks(dt)
       syncLanes(x, y)
       countBoxes()
       const turning = []
@@ -430,6 +447,11 @@ export function createGridTraffic({ seed, city, dice = () => looseDice, onAdd, o
         })
       })
       turning.forEach(([lane, car]) => finishTurn(lane, car))
+    },
+
+    /** Move the lights on without the cars, after this tab was asleep. */
+    skip(seconds) {
+      clock += seconds
     },
 
     clear() {

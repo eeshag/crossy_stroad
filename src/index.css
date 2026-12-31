@@ -3090,6 +3090,7 @@ h2 {
 
 .race-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 14px;
 }
 
@@ -3134,6 +3135,59 @@ h2 {
   opacity: 0.4;
 }
 
+.race-games {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.race-games button {
+  padding: 10px 8px;
+  border: 0;
+  background: #2b2f3a;
+  color: #fff;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.race-games button[aria-pressed='true'] {
+  background: #fff;
+  color: #14161c;
+}
+
+.race-games button:disabled {
+  cursor: default;
+}
+
+.race-games button:disabled:not([aria-pressed='true']) {
+  color: #b7b1a4;
+}
+
+.race-top {
+  pointer-events: none;
+}
+
+/* Errand races say a lot at once, so it is all in one stack. */
+.race-notes {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 8px;
+  width: min(440px, calc(100% - 480px));
+  transform: translateX(-50%);
+}
+
+.race-notes > * {
+  position: static;
+  max-width: 100%;
+  transform: none;
+}
+
 .race-count {
   position: absolute;
   top: 34%;
@@ -3154,6 +3208,33 @@ h2 {
     font-size: 1rem;
   }
 
+  .race-top {
+    position: absolute;
+    inset: 12px 12px auto;
+    display: grid;
+    gap: 8px;
+  }
+
+  /* A crowd is just colors and scores, which match the names overhead. */
+  .race-list.is-many :is(span:not(.is-me), em) {
+    display: none;
+  }
+
+  .race-notes {
+    gap: 6px;
+  }
+
+  .race-notes > * {
+    padding: 5px 10px;
+    font-size: 0.9rem;
+  }
+
+  .race-top > * {
+    position: static;
+    width: auto;
+    transform: none;
+  }
+
   /* Side by side along the top, so the street stays in view. */
   .race-list {
     right: 12px;
@@ -3171,5 +3252,96 @@ h2 {
     padding: 4px 8px;
     border: 0;
     background: #14161c;
+  }
+}
+
+/* The end of a set of races. The scores count up as the stacks do. */
+.finale-board .race-people strong {
+  font-family: "Press Start 2P", monospace;
+  font-size: 1.05rem;
+  font-weight: 400;
+}
+
+.finale-board .is-winner {
+  margin: 0 -16px;
+  padding: 12px 16px;
+  border-top: 0;
+  background: #ffd23f;
+  color: #14161c;
+}
+
+.finale-board .race-people .is-winner i {
+  outline: 2px solid #14161c;
+}
+
+.finale-board .race-people strong {
+  min-width: 0;
+}
+
+.finale-board .race-people em {
+  width: 38px;
+}
+
+.finale-board .is-winner em {
+  color: inherit;
+}
+
+.finale-board .is-winner + li {
+  border-top: 0;
+}
+
+.finale-board .race-people li:first-child {
+  margin-top: -14px;
+  padding-top: 12px;
+}
+
+@media (max-width: 700px) {
+  .finale-board {
+    top: auto;
+    bottom: 14px;
+    max-height: 56%;
+    transform: none;
+  }
+
+  /* Big groups go side by side, and the buttons stay in reach. */
+  .race-people.is-many {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 16px;
+  }
+
+  .race-people.is-many li {
+    gap: 7px;
+    padding-block: 5px;
+    border-top: 0;
+    font-size: 0.92rem;
+    line-height: 1.2;
+  }
+
+  /* The winner's row says these are wins. */
+  .finale-board .is-many li:not(.is-winner) em {
+    display: none;
+  }
+
+  .race-people.is-many .is-winner {
+    grid-column: 1 / -1;
+    padding-block: 10px;
+    font-size: 1rem;
+  }
+
+  .race-body {
+    padding-bottom: 0;
+  }
+
+  .race-actions {
+    position: sticky;
+    bottom: 0;
+    margin: 0 -16px;
+    padding: 10px 16px 16px;
+    background: #14161c;
+  }
+
+  .finale-board .race-people li {
+    padding-block: 5px;
   }
 }

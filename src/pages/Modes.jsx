@@ -70,7 +70,7 @@ export default function Modes() {
       ))}
       <Link to="/race" className="race-sign" onClick={() => sfx.click()}>
         <strong>Race your friends</strong>
-        <span>Send them a link. Same street, same cars.</span>
+        <span>Send them a link. Endless Stroad or Errand Run.</span>
       </Link>
     </div>
   )

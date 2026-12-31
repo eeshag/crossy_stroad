@@ -15,6 +15,9 @@ const COLORS = ['yellow', 'red', 'blue', 'pink', 'orange', 'teal', 'purple', 'wh
 const ROOM_SIZE = COLORS.length
 const NAME_LENGTH = 12
 const MAX_PEOPLE = 600
+// How many people and rounds a room remembers, the ones who left included.
+const MAX_RECORDS = 40
+const MAX_ROUNDS = 200
 // Hopping as fast as the game allows is 8 a second.
 const MESSAGES_PER_SECOND = 40
 const JOIN_WITHIN = 10000
@@ -29,12 +32,32 @@ const cleanName = (name) =>
     .trim()
     .slice(0, NAME_LENGTH) || 'Someone'
 
-// What racers may tell each other. Only these fields are passed on.
+const near = (...values) => values.every((value) => Number.isInteger(value) && Math.abs(value) <= 1e5)
+const finite = (...values) => values.every(Number.isFinite)
+const pose = (how) => (how === 'hit' || how === 'fall' ? how : null)
+// Errands in a race, and the most milliseconds one can take. See src/data/racers.js.
+const ERRANDS = 5
+const LONGEST = 1e6
+
+// What racers may tell each other in each game. Only these fields are passed on.
 const RELAYED = {
-  hop: ({ round, row, col }) => whole(row, 1e5) && whole(col, 10) && { round, row, col },
-  press: ({ round, row, at }) => whole(row, 1e5) && Number.isFinite(at) && { round, row, at },
-  out: ({ round, row, best, x, y, how }) =>
-    whole(row, 1e5) && whole(best, 1e5) && Number.isFinite(x) && Number.isFinite(y) && { round, row, best, x, y, how: how === 'hit' || how === 'fall' ? how : null },
+  endless: {
+    hop: ({ round, row, col }) => whole(row, 1e5) && whole(col, 10) && { round, row, col },
+    press: ({ round, row, at }) => whole(row, 1e5) && finite(at) && { round, row, at },
+    out: ({ round, row, best, x, y, how }) => whole(row, 1e5) && whole(best, 1e5) && finite(x, y) && { round, row, best, x, y, how: pose(how) },
+  },
+  errands: {
+    hop: ({ round, row, col }) => near(row, col) && { round, row, col },
+    press: ({ round, x, y, at }) => near(x, y) && finite(at) && { round, x, y, at },
+    hit: ({ round, x, y, col, row }) => finite(x, y) && near(col, row) && { round, x, y, col, row },
+    done: ({ round, done, at }) => whole(done, ERRANDS) && whole(at, LONGEST) && { round, done, at },
+    out: ({ round, done, at, x, y, how }) => whole(done, ERRANDS) && whole(at, LONGEST) && finite(x, y) && { round, done, at, x, y, how: pose(how) },
+  },
+}
+// How well someone did, and for a tie, how many milliseconds it took.
+const RESULT = {
+  endless: ({ best }) => ({ best, at: 0 }),
+  errands: ({ done, at }) => ({ best: done, at }),
 }
 
 function send(person, message) {
@@ -45,19 +68,35 @@ function tellAll(room, message, except = null) {
   room.people.forEach((person) => person !== except && send(person, message))
 }
 
-function tellRoster(room) {
-  tellAll(room, { type: 'racers', racers: [...room.people].map(({ id, name, color, wins, racing }) => ({ id, name, color, wins, racing })) })
+/** Whoever has been here longest runs the room. */
+function hostOf(room) {
+  return [...room.people].reduce((host, person) => (person.record.seat < host.record.seat ? person : host))
 }
 
-/** Once nobody is still walking, whoever got furthest wins. */
+function tellRoster(room) {
+  if (!room.people.size) return
+  tellAll(room, {
+    type: 'racers',
+    phase: room.phase,
+    game: room.game,
+    host: hostOf(room).record.id,
+    rounds: room.history.length,
+    racers: [...room.people].map(({ racing, record: { id, name, color, wins } }) => ({ id, name, color, wins, racing })),
+  })
+}
+
+/** Once nobody is still walking, whoever did best wins the round. */
 function finish(room) {
   const people = [...room.people]
-  if (!room.best || people.some(({ racing }) => racing)) return
-  const furthest = Math.max(...room.best.values())
-  people.forEach((person) => {
-    if (room.best.get(person.id) === furthest) person.wins += 1
+  if (room.phase !== 'racing' || people.some(({ racing }) => racing)) return
+  const racers = people.map(({ record }) => record).filter(({ id }) => room.best.has(id))
+  const [top] = racers.map(({ id }) => room.best.get(id)).sort((a, b) => b.best - a.best || a.at - b.at)
+  const winners = racers.filter(({ id }) => room.best.get(id).best === top.best && room.best.get(id).at === top.at)
+  winners.forEach((record) => {
+    record.wins += 1
   })
-  room.best = null
+  if (winners.length && room.history.length < MAX_ROUNDS) room.history.push(winners.map(({ id }) => id))
+  room.phase = 'results'
 }
 
 /**
@@ -72,21 +111,32 @@ function dismiss(person, reason) {
   setTimeout(() => person.socket.terminate(), 1000)
 }
 
-function join(person, { code, name, color }) {
+function join(person, { code, name, color, key }) {
   if (typeof code !== 'string' || !CODE.test(code)) return dismiss(person, 'bad room')
-  const room = rooms.get(code) ?? { code, people: new Set(), round: 0, best: null }
+  const room = rooms.get(code) ?? { code, people: new Set(), records: new Set(), seats: 0, phase: 'lobby', game: 'endless', round: 0, best: new Map(), history: [] }
+  // Someone who lost their connection gets their wins and their place back.
+  let record = typeof key === 'string' && [...room.records].find((item) => item.key === key)
+  const before = record && [...room.people].find((other) => other.record === record)
+  if (before) dismiss(before, 'elsewhere')
   if (room.people.size >= ROOM_SIZE) return dismiss(person, 'full')
+  if (!record) {
+    record = { id: randomBytes(6).toString('hex'), key: randomBytes(16).toString('hex'), seat: room.seats, wins: 0, raced: false }
+    room.seats += 1
+    room.records.add(record)
+  }
+  record.name = cleanName(name)
+  record.color = freeColor(room, color)
   rooms.set(code, room)
   person.room = room
-  person.name = cleanName(name)
-  person.color = freeColor(room, color)
+  person.record = record
   room.people.add(person)
-  send(person, { type: 'you', id: person.id })
+  if (room.records.size > MAX_RECORDS) room.records.delete([...room.records].find((item) => ![...room.people].some((other) => other.record === item)))
+  send(person, { type: 'you', id: record.id, key: record.key })
   tellRoster(room)
 }
 
 function freeColor(room, wanted) {
-  const taken = new Set([...room.people].map(({ color }) => color))
+  const taken = new Set([...room.people].map(({ record }) => record.color))
   return COLORS.includes(wanted) && !taken.has(wanted) ? wanted : COLORS.find((color) => !taken.has(color))
 }
 
@@ -101,15 +151,52 @@ function leave(person) {
 }
 
 function start(room) {
-  if (room.people.size < 2 || room.best) return
+  if (room.people.size < 2 || room.phase !== 'lobby') return
+  room.phase = 'racing'
   room.round += 1
   room.best = new Map()
   room.people.forEach((person) => {
     person.racing = true
+    person.record.raced = true
   })
-  tellAll(room, { type: 'start', round: room.round, seed: randomBytes(6).toString('hex'), ids: [...room.people].map(({ id }) => id) })
+  tellAll(room, { type: 'start', game: room.game, round: room.round, seed: randomBytes(6).toString('hex'), ids: [...room.people].map(({ record }) => record.id) })
   tellRoster(room)
 }
+
+/** Pick what the next race is. */
+function choose(room, { game }) {
+  if (room.phase !== 'lobby' || typeof game !== 'string' || !Object.hasOwn(RELAYED, game)) return
+  room.game = game
+  tellRoster(room)
+}
+
+/** Back to the lobby, where new people can get in before the next race. */
+function reopen(room) {
+  if (room.phase !== 'results' && room.phase !== 'finale') return
+  if (room.phase === 'finale') {
+    const here = new Set([...room.people].map(({ record }) => record))
+    room.records = here
+    here.forEach((record) => Object.assign(record, { wins: 0, raced: false }))
+    room.history = []
+  }
+  room.phase = 'lobby'
+  tellRoster(room)
+}
+
+/** The end of the game: every round's winners, and what they add up to. */
+function end(room) {
+  if (!room.history.length || (room.phase !== 'results' && room.phase !== 'lobby')) return
+  room.phase = 'finale'
+  const standings = [...room.records]
+    .filter(({ raced }) => raced)
+    .sort((a, b) => b.wins - a.wins || a.seat - b.seat)
+    .slice(0, ROOM_SIZE)
+    .map(({ id, name, color, wins }) => ({ id, name, color, wins }))
+  tellAll(room, { type: 'finale', standings, history: room.history })
+  tellRoster(room)
+}
+
+const HOST_ONLY = { start, game: choose, lobby: reopen, end }
 
 function receive(person, message) {
   const { room } = person
@@ -118,19 +205,21 @@ function receive(person, message) {
     return
   }
   if (message.type === 'bye') dismiss(person, 'bye')
-  else if (message.type === 'start') start(room)
-  else if (message.type === 'dress') {
-    if (message.name !== undefined) person.name = cleanName(message.name)
-    if (COLORS.includes(message.color) && ![...room.people].some(({ color }) => color === message.color)) person.color = message.color
+  else if (Object.hasOwn(HOST_ONLY, message.type)) {
+    if (hostOf(room) === person) HOST_ONLY[message.type](room, message)
+  } else if (message.type === 'dress') {
+    const { record } = person
+    if (message.name !== undefined) record.name = cleanName(message.name)
+    if (COLORS.includes(message.color) && ![...room.people].some((other) => other.record.color === message.color)) record.color = message.color
     tellRoster(room)
-  } else if (Object.hasOwn(RELAYED, message.type)) {
+  } else if (Object.hasOwn(RELAYED[room.game], message.type)) {
     if (!person.racing || message.round !== room.round) return
-    const data = RELAYED[message.type](message)
+    const data = RELAYED[room.game][message.type](message)
     if (!data) return
-    tellAll(room, { type: message.type, from: person.id, ...data }, person)
+    tellAll(room, { type: message.type, from: person.record.id, ...data }, person)
     if (message.type !== 'out') return
     person.racing = false
-    room.best.set(person.id, data.best)
+    room.best.set(person.record.id, RESULT[room.game](data))
     finish(room)
     tellRoster(room)
   }
@@ -149,7 +238,7 @@ const sockets = new WebSocketServer({
 })
 
 sockets.on('connection', (socket) => {
-  const person = { id: randomBytes(6).toString('hex'), socket, room: null, name: '', color: '', wins: 0, racing: false, gone: false }
+  const person = { socket, room: null, record: null, racing: false, gone: false }
   let second = 0
   let count = 0
   socket.alive = true

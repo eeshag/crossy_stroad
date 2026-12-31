@@ -3,7 +3,7 @@ import { sfx } from '../lib/audio.js'
 import { diceFor } from '../lib/dice.js'
 import { createHopper } from './hopper.js'
 import { createRowMesh, createSignalMesh, groundHeight, hash, signalFace } from './models.js'
-import { createRivals } from './rivals.js'
+import { COUNTDOWN, createRivals } from './rivals.js'
 import { createStage, runLoop } from './stage.js'
 import {
   createLane,
@@ -32,8 +32,6 @@ const TOUR_SPEED = 0.7
 const TOUR_ROWS = 45
 // Everyone in a race starts on the same row, spread out from the middle.
 const RACE_COLS = [5, 3, 7, 1, 9, 4, 6, 2]
-// Seconds before a race starts, with the traffic already moving.
-export const COUNTDOWN = 3.5
 // After you are out: seconds before the camera goes to whoever is winning.
 const LAST_LOOK = 1.6
 const DUST = { grass: '#8CC265', dirt: '#A0865F', sidewalk: '#D9D3C5', road: '#8A909C', parking: '#8A909C' }
@@ -509,10 +507,11 @@ export function createEndlessGame(canvas, { challenge = null, timeLimit = null, 
   function standings() {
     if (!race) return null
     const me = race.racers.find(({ id }) => id === race.me)
-    return [
+    const all = [
       { ...me, me: true, row: maxRow - START.row, out: gameOver },
       ...rivals.all().map(({ id, name, color, best, out }) => ({ id, name, color, me: false, row: best - START.row, out })),
     ].sort((a, b) => b.row - a.row)
+    return all.map((racer) => ({ ...racer, won: racer.row === all[0].row }))
   }
 
   /** Tell the others how it ended for you. */

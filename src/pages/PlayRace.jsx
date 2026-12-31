@@ -1,19 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Navigate, useParams } from 'react-router-dom'
 import GameCanvas from '../components/GameCanvas.jsx'
+import Finale from '../components/Finale.jsx'
 import GameStage from '../components/GameStage.jsx'
-import { RaceBoard, RaceList } from '../components/RaceParts.jsx'
+import { ErrandRaceNotes, RaceBoard, RaceList } from '../components/RaceParts.jsx'
 import { useGame } from '../context/GameContext.jsx'
 import { colorHex, RACER_COLORS, randomName } from '../data/racers.js'
-import { COUNTDOWN, createEndlessGame } from '../game/endless.js'
+import { createEndlessGame } from '../game/endless.js'
+import { createErrandGame } from '../game/errands.js'
+import { COUNTDOWN } from '../game/rivals.js'
 import { sfx } from '../lib/audio.js'
 import { isCode, newCode, openRoom } from '../lib/room.js'
 
 // Seconds someone can look at another tab before they are out of the race.
 const AWAY_LIMIT = 10
 
+const GAMES = { endless: createEndlessGame, errands: createErrandGame }
+const EMPTY = { game: 'endless', racers: [], host: null, phase: 'lobby', rounds: 0 }
+
 /** Watches a race from inside the game stage, and says when it is over. */
-function RaceOverlay({ hud, me, onOver }) {
+function RaceOverlay({ game, hud, me, onOver }) {
   const told = useRef(false)
   const over = Boolean(hud?.standings?.every(({ out }) => out))
 
@@ -25,14 +31,26 @@ function RaceOverlay({ hud, me, onOver }) {
 
   if (!hud) return null
   const leader = hud.standings.find(({ out }) => !out)
+  const count = hud.countdown && (
+    <div className="race-count" role="status">
+      {hud.countdown}
+    </div>
+  )
+  if (game === 'errands') {
+    return (
+      <>
+        <div className="race-top">
+          <RaceList standings={hud.standings} />
+          <ErrandRaceNotes hud={hud} leader={leader} />
+        </div>
+        {count}
+      </>
+    )
+  }
   return (
     <>
       <RaceList standings={hud.standings} />
-      {hud.countdown && (
-        <div className="race-count" role="status">
-          {hud.countdown}
-        </div>
-      )}
+      {count}
       {hud.signal && (
         <div className={`signal-chip is-${hud.signal.state}`} role="status">
           {hud.signal.state === 'idle' && 'Bump the yellow box to request permission to cross'}
@@ -50,9 +68,10 @@ function RaceOverlay({ hud, me, onOver }) {
 }
 
 function Room({ code }) {
-  const { state, setName, recordEndless } = useGame()
+  const { state, setName, recordEndless, recordErrands } = useGame()
   const [me, setMe] = useState(null)
-  const [racers, setRacers] = useState([])
+  const [room, setRoom] = useState(EMPTY)
+  const [finale, setFinale] = useState(null)
   const [problem, setProblem] = useState(null)
   const [race, setRace] = useState(null)
   const [results, setResults] = useState(null)
@@ -66,9 +85,10 @@ function Room({ code }) {
   const [draft, setDraft] = useState(outfit.current.name)
 
   /** The server sends this to everyone at once, the person who pressed Start included. */
-  const begin = useCallback(({ round, seed, ids }) => {
+  const begin = useCallback(({ game, round, seed, ids }) => {
     const entrants = ids.map((id) => racersRef.current.find((racer) => racer.id === id)).filter(Boolean)
     const next = {
+      game,
       round,
       seed,
       startsAt: performance.now() + COUNTDOWN * 1000,
@@ -77,18 +97,27 @@ function Room({ code }) {
     raceRef.current = next
     setRace(next)
     setResults(null)
+    setFinale(null)
   }, [])
 
   useEffect(() => {
     const live = (data) => (data.round === raceRef.current?.round ? gameRef.current : null)
-    const room = openRoom(code, () => outfit.current, {
+    const line = openRoom(code, () => outfit.current, {
       onReady: (id) => {
         meRef.current = id
         setMe(id)
       },
-      onRacers: (list) => {
+      onRoom: (next) => {
+        const list = next.racers
         racersRef.current = list
-        setRacers(list)
+        setRoom(next)
+        if (next.phase !== 'finale') setFinale(null)
+        // The host sent everyone back, whatever they were looking at.
+        if (next.phase === 'lobby' || next.phase === 'finale') {
+          raceRef.current = null
+          setRace(null)
+          setResults(null)
+        }
         outfit.current.color = list.find(({ id }) => id === meRef.current)?.color ?? outfit.current.color
         const present = new Set(list.map(({ id }) => id))
         raceRef.current?.racers.forEach(({ id }) => present.has(id) || gameRef.current?.rivalLeave(id))
@@ -99,26 +128,30 @@ function Room({ code }) {
         raceRef.current = null
         racersRef.current = []
         setMe(null)
-        setRacers([])
+        setRoom(EMPTY)
         setRace(null)
         setResults(null)
+        setFinale(null)
         setProblem('dropped')
       },
       onStart: begin,
+      onFinale: setFinale,
       onHop: (data) => live(data)?.rivalHop(data.from, data),
       onPress: (data) => live(data)?.rivalPress(data),
+      onHit: (data) => live(data)?.rivalHit(data.from, data),
+      onDone: (data) => live(data)?.rivalDone(data.from, data),
       onOut: (data) => live(data)?.rivalOut(data.from, data),
     })
-    roomRef.current = room
+    roomRef.current = line
     // Phones close tabs without much warning, so say goodbye while we can.
-    const onHide = () => room.close()
+    const onHide = () => line.close()
     const onShow = (event) => event.persisted && window.location.reload()
     window.addEventListener('pagehide', onHide)
     window.addEventListener('pageshow', onShow)
     return () => {
       window.removeEventListener('pagehide', onHide)
       window.removeEventListener('pageshow', onShow)
-      room.close()
+      line.close()
       roomRef.current = null
     }
   }, [code, begin])
@@ -138,23 +171,23 @@ function Room({ code }) {
   }, [])
 
   const onOver = useCallback((hud) => {
-    const best = hud.standings[0].row
-    const mine = hud.standings.find((racer) => racer.me)
     setResults(hud.standings)
-    recordEndless({ ...hud, mode: 'Race', label: mine.row === best ? 'Won a race' : 'Lost a race' })
-  }, [recordEndless])
+    const record = raceRef.current?.game === 'errands' ? recordErrands : recordEndless
+    record({ ...hud, mode: 'Race', label: hud.standings.find((racer) => racer.me).won ? 'Won a race' : 'Lost a race' })
+  }, [recordEndless, recordErrands])
 
-  const start = () => {
+  // The server only listens to the host for these: start, game, lobby and end.
+  const ask = (what, data) => {
     sfx.click()
-    roomRef.current.start()
+    roomRef.current?.[what](data)
   }
 
   const create = (canvas) => {
     const { round, racers: entrants, seed, startsAt } = race
     const send = (name) => (data) => roomRef.current?.[name]({ ...data, round })
-    const game = createEndlessGame(canvas, {
+    const game = GAMES[race.game](canvas, {
       seed,
-      race: { me, racers: entrants, startsAt, onHop: send('hop'), onPress: send('press'), onOut: send('out') },
+      race: { me, racers: entrants, startsAt, onHop: send('hop'), onPress: send('press'), onHit: send('hit'), onDone: send('done'), onOut: send('out') },
     })
     gameRef.current = game
     const present = new Set(racersRef.current.map(({ id }) => id))
@@ -162,23 +195,30 @@ function Room({ code }) {
     return game
   }
 
+  if (finale) {
+    return (
+      <div className="play-page">
+        <Finale finale={finale} me={me} isHost={room.host === me} host={room.racers.find(({ id }) => id === room.host)} onAgain={() => ask('lobby')} />
+      </div>
+    )
+  }
+
   const running = race && !results
   return (
     <div className="play-page">
       {race ? (
         <GameStage key={race.seed} id={race.seed} createGame={create} canRestart={false}>
-          {({ hud }) => running && <RaceOverlay hud={hud} me={me} onOver={onOver} />}
+          {({ hud }) => running && <RaceOverlay game={race.game} hud={hud} me={me} onOver={onOver} />}
         </GameStage>
       ) : (
         <div className="game-stage">
-          <GameCanvas id={code} className="game-canvas" label="The street you will race on" create={(canvas) => createEndlessGame(canvas, { seed: code, preview: true })} />
+          <GameCanvas key={room.game} id={`${code} ${room.game}`} className="game-canvas" label="Where you will race" create={(canvas) => GAMES[room.game](canvas, { seed: code, preview: true })} />
         </div>
       )}
       {!running && (
         <RaceBoard
-          code={code}
           me={me}
-          racers={racers}
+          room={room}
           problem={problem}
           results={results}
           name={draft}
@@ -192,7 +232,7 @@ function Room({ code }) {
             sfx.click()
             roomRef.current?.dress({ color })
           }}
-          onStart={start}
+          onAsk={ask}
         />
       )}
     </div>

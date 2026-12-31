@@ -235,6 +235,9 @@ export function createStage(canvas, { minHeight = 12, minWidth = 9.5, maxWidth =
       scene.add(person)
       return {
         pose: (...where) => pose(person, mesh, ...where),
+        showName(shown) {
+          tag.visible = shown
+        },
         remove() {
           scene.remove(person)
           mesh.geometry.dispose()
